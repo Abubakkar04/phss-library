@@ -360,3 +360,4 @@ dialog.modal--slot { width: min(420px, calc(100vw - 32px)); max-height: calc(100
 .iconbtn:hover { background: var(--track); color: var(--ink); }
 .panel--dlg { border: 0; border-radius: 0; padding: 8px 20px 20px; flex: none; background: transparent; }
 .modal--slot form { padding: 0; }
+.booting { min-height: 100vh; margin: 0; display: flex; align-items: center; justify-content: center; background: #13213F; color: #AFBBD3; font-weight: 600; letter-spacing: .04em; }

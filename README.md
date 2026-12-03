@@ -37,8 +37,30 @@ That means:
 - Passwords are stored as salted SHA-256 hashes. All checks happen in the browser, so these logins
   keep casual users out but are not strong security.
 
-To share one library across several computers, the data layer (`js/store.js`) can be pointed at a
-free hosted database such as Supabase or Firebase later.
+To share one library across several computers and phones, switch on the online library (below).
+
+## Online library with Supabase (optional)
+
+With Supabase connected, books, loans, history and users are stored online. Every computer and phone
+that signs in sees the same library, and changes appear on the others within seconds.
+
+1. Create a free account at [supabase.com](https://supabase.com) and a **New project**.
+2. In the project, open **SQL Editor › New query**, paste all of [`supabase/schema.sql`](supabase/schema.sql), and click **Run**.
+3. Open **Authentication › Sign In / Providers › Email** and turn **off** "Confirm email". Save.
+   (Logins use usernames, and no emails are ever sent.)
+4. Open **Project Settings › API** (or the **Connect** button) and copy the **Project URL** and the
+   **anon public** / **publishable** key into `js/config.js`. Never use the `service_role` / secret key.
+5. Raise the `?v=` numbers in `index.html`, commit, and push.
+6. Open the site. It asks you to create the first **Admin** account. Then add librarians in Settings › Users.
+7. To bring over a library kept in the browser before: sign in on that same computer and use
+   **Settings › Data › Copy it to the online library**, or restore a downloaded backup there.
+
+How it is protected: the database rules in `schema.sql` only let signed-in library users read data,
+only Admins change books, shelves, settings and users, and a book can only be out with one student at a time.
+Someone who signs up on their own without being added by an Admin can see nothing.
+
+On Supabase's free plan, a project that is not used for about a week is paused; open the Supabase
+dashboard to restore it. Check [supabase.com/pricing](https://supabase.com/pricing) for current limits.
 
 ## Run it locally
 

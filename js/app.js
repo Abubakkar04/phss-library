@@ -37,7 +37,7 @@
   };
 
   /* ---------- UI state (not saved) ---------- */
-  var ui = { tab: 'case', row: 'A', sel: null, q: '', lend: { student: '', cls: 'XII-A', due: '' }, lendErr: '', historyLimit: 40, popup: false };
+  var ui = { tab: 'case', row: 'A', sel: null, q: '', lend: { student: '', cls: 'XII-A', due: '' }, lendErr: '', historyLimit: 40, popup: false, loginErr: '', loginUser: '' };
 
   /* ---------- toast ---------- */
   var toastEl = document.createElement('div');
@@ -104,7 +104,7 @@
     var a = document.activeElement, focusId = a && a.id, selStart = null, selEnd = null;
     try { if (a && 'selectionStart' in a) { selStart = a.selectionStart; selEnd = a.selectionEnd; } } catch (e) {}
 
-    if (!user) { document.title = 'Sign in — PHSS Library'; root.innerHTML = viewLogin(); }
+    if (!user) { document.title = (S.needsSetup() ? 'Set up' : 'Sign in') + ' — PHSS Library'; root.innerHTML = viewLogin(); }
     else if (r === '/settings') { document.title = 'Settings — PHSS Library'; root.innerHTML = viewSettings(user); }
     else { document.title = 'PHSS Library — Reading Room'; root.innerHTML = viewLibrary(user); }
 
@@ -166,7 +166,8 @@
   function viewLogin() {
     var school = S.db.school;
     var admin = S.db.users.find(function (u) { return u.username === 'admin'; });
-    var firstRun = admin && admin.mustChange;
+    var firstRun = S.mode === 'local' && admin && admin.mustChange;
+    var setup = S.needsSetup();
     var shelf = ['#7A2E2E', '#2F5D50', '#284B7A', '#8A5A12', '#5B3A6E', '#1B5E66'].map(function (c, i) {
       return '<span style="height:' + [12, 14, 11, 13, 12, 14][i] + 'px;background:' + c + '"></span>';
     }).join('');
@@ -183,18 +184,30 @@
             '<h1 class="serif">' + esc(school.nameEn) + '</h1>' +
             '<span class="eyebrow">' + esc(school.subtitle) + '</span>' +
           '</div>' +
-          '<form data-form="login" novalidate>' +
-            '<label class="field">Username<input id="login-user" name="username" type="text" autocomplete="username" autocapitalize="none" spellcheck="false" placeholder="Your username" required></label>' +
+          (setup ? viewSetupForm() : '<form data-form="login" novalidate>' +
+            '<label class="field">Username<input id="login-user" name="username" type="text" autocomplete="username" autocapitalize="none" spellcheck="false" placeholder="Your username" value="' + esc(ui.loginUser) + '" required></label>' +
             '<label class="field">Password<input id="login-pass" name="password" type="password" autocomplete="current-password" placeholder="Your password" required></label>' +
-            '<p class="err" id="login-err" role="alert" hidden></p>' +
+            '<p class="err" id="login-err" role="alert"' + (ui.loginErr ? '' : ' hidden') + '>' + esc(ui.loginErr) + '</p>' +
             '<button type="submit" class="btn btn--primary btn--block">Enter the library</button>' +
             (firstRun ? '<p class="login__first">First time here? Sign in as <strong>admin</strong> with password <strong>admin123</strong>, then change it in Settings.</p>' : '') +
             '<p class="login__help">Forgot your password? Ask the library Admin to reset it.</p>' +
-          '</form>' +
+          '</form>') +
         '</div>' +
       '</div>' +
       '<footer>Developed by <strong>ACS DEVELOPMENT</strong></footer>' +
     '</div>';
+  }
+
+  function viewSetupForm() {
+    return '<form data-form="setup" novalidate>' +
+      '<p class="login__first" style="background:#E4E9F3;color:#1E3A6E">Welcome! The online library is ready. Create the first <strong>Admin</strong> account to start.</p>' +
+      '<label class="field">Admin username<input id="setup-user" name="username" type="text" autocomplete="username" autocapitalize="none" spellcheck="false" placeholder="e.g. admin" required></label>' +
+      '<label class="field">Your name<input id="setup-name" name="name" type="text" autocomplete="name" placeholder="e.g. R. Priya"></label>' +
+      '<label class="field">Password<input id="setup-pass" name="password" type="password" autocomplete="new-password" placeholder="At least 6 characters" required></label>' +
+      '<label class="field">Password again<input id="setup-pass2" name="again" type="password" autocomplete="new-password" required></label>' +
+      '<p class="err" id="login-err" role="alert" hidden></p>' +
+      '<button type="submit" class="btn btn--primary btn--block">Create Admin and open the library</button>' +
+    '</form>';
   }
 
   /* ---------- Library ---------- */
@@ -488,7 +501,10 @@
 
     if (isAdmin) {
       box('s-data', 'Data',
-        '<div class="callout callout--info">Books, loans and history are saved in <strong>this browser on this computer</strong>. Download a backup regularly, and use it to move the library to another computer or browser.</div>' +
+        (S.mode === 'cloud'
+          ? '<div class="callout callout--info">Books, loans and history are saved <strong>online in Supabase</strong>. Every computer and phone that signs in sees the same library, and changes show up on the others within a few seconds. Download a backup now and then as a spare copy.</div>' +
+            (S.hasLocalLibrary() ? '<div class="callout">This browser still has a library saved from before the online version. <button type="button" class="btn" data-act="import-local" style="margin-left:8px">Copy it to the online library</button></div>' : '')
+          : '<div class="callout callout--info">Books, loans and history are saved in <strong>this browser on this computer</strong>. Download a backup regularly, and use it to move the library to another computer or browser.</div>') +
         (db.demo ? '<div class="callout">The library is showing sample books and loans. Choose <strong>Start fresh</strong> to clear them before entering your own.</div>' : '') +
         '<div class="row-actions">' +
           '<button type="button" class="btn btn--primary" data-act="backup">' + ICON.download + 'Download backup</button>' +
@@ -571,7 +587,7 @@
     if (first) first.focus();
   }
   function confirmBox(title, text, okLabel, fn) {
-    modal('<h2 class="serif" id="modal-title">' + esc(title) + '</h2><p style="margin:0">' + text + '</p>', function () { fn(); }, { ok: okLabel, danger: true });
+    modal('<h2 class="serif" id="modal-title">' + esc(title) + '</h2><p style="margin:0">' + text + '</p>', function () { return fn(); }, { ok: okLabel, danger: true });
   }
   function slotOptions(current) {
     var empties = S.emptySlots();
@@ -755,18 +771,23 @@
     'remove-user': function (uid) {
       var u = S.db.users.find(function (x) { return x.id === uid; });
       confirmBox('Remove ' + u.username + '?', 'They will no longer be able to sign in. Their past lending stays in the history.', 'Remove user', function () {
-        S.removeUser(uid); toast('Removed ' + u.username);
+        return Promise.resolve(S.removeUser(uid)).then(function () { toast('Removed ' + u.username); });
       });
     },
     backup: function () { download('phss-library-backup-' + S.todayISO() + '.json', S.exportJSON(), 'application/json'); toast('Backup downloaded'); },
     'start-fresh': function () {
       confirmBox('Start fresh?', 'This removes <strong>every book, loan and history entry</strong> from this browser. Users, school details and shelves are kept. Download a backup first if you might need them.', 'Remove everything', function () {
-        S.startFresh(); ui.sel = null; toast('The library is empty and ready for your books');
+        return Promise.resolve(S.startFresh()).then(function () { ui.sel = null; toast('The library is empty and ready for your books'); });
+      });
+    },
+    'import-local': function () {
+      confirmBox('Copy this browser’s library online?', 'The books, loans, history, school details and shelves saved in this browser will <strong>replace</strong> what is in the online library now. Users stay as they are.', 'Copy to online library', function () {
+        return S.importLocal().then(function () { ui.sel = null; toast('Library copied to Supabase'); });
       });
     },
     'load-demo': function () {
       confirmBox('Load sample data?', 'This replaces the books, loans and history in this browser with sample ones, and sets the shelves to 3 × 5 × 10.', 'Load sample data', function () {
-        S.reloadDemo(); ui.sel = null; toast('Sample data loaded');
+        return Promise.resolve(S.reloadDemo()).then(function () { ui.sel = null; toast('Sample data loaded'); });
       });
     }
   };
@@ -777,12 +798,30 @@
       var d = Object.fromEntries(new FormData(form).entries());
       var err = form.querySelector('#login-err');
       if (!d.username || !d.password) { err.textContent = 'Enter your username and password.'; err.hidden = false; return; }
+      var btn = form.querySelector('button[type=submit]'); btn.disabled = true;
+      function fail(msg) {
+        ui.loginErr = msg; ui.loginUser = d.username; render();
+        var pass = document.getElementById('login-pass'); if (pass) pass.focus();
+      }
       S.signIn(d.username, d.password).then(function (u) {
-        if (!u) { err.textContent = 'That username and password do not match. Try again, or ask the Admin.'; err.hidden = false; form.querySelector('#login-pass').select(); return; }
+        if (!u) return fail('That username and password do not match. Try again, or ask the Admin.');
+        ui.loginErr = ''; ui.loginUser = '';
         ui.tab = 'case'; ui.sel = null;
         location.hash = '#/'; render();
-        var m = document.getElementById('main'); if (m) m.focus && m.setAttribute('tabindex', '-1');
-      });
+      }).catch(function (e) { fail(e.message || String(e)); });
+    },
+    setup: function (form) {
+      var d = Object.fromEntries(new FormData(form).entries());
+      var err = form.querySelector('#login-err');
+      function fail(m) { err.textContent = m; err.hidden = false; }
+      if (!d.username || d.username.trim().length < 3) return fail('Choose a username of at least 3 characters.');
+      if (!d.password || d.password.length < 6) return fail('Use a password of at least 6 characters.');
+      if (d.password !== d.again) return fail('The two passwords do not match.');
+      var btn = form.querySelector('button[type=submit]'); btn.disabled = true; btn.textContent = 'Setting up…';
+      S.setupFirstAdmin(d.username, (d.name || '').trim(), d.password).then(function () {
+        ui.tab = 'case'; ui.sel = null; location.hash = '#/'; render();
+        toast('Welcome! You are the Admin. Add books, or bring in an existing library from Settings › Data.');
+      }).catch(function (e) { btn.disabled = false; btn.textContent = 'Create Admin and open the library'; fail(e.message || String(e)); });
     },
     lend: function (form) {
       var bookId = form.getAttribute('data-book');
@@ -875,10 +914,14 @@
     if (file === 'restore' && t.files[0]) {
       var f = t.files[0];
       f.text().then(function (text) {
-        confirmBox('Restore this backup?', 'Everything in this browser will be replaced by <strong>' + esc(f.name) + '</strong>, including users and passwords.', 'Restore', function () {
-          S.importJSON(text);
-          if (!S.currentUser()) { S.signOut(); }
-          ui.sel = null; toast('Backup restored');
+        var what = S.mode === 'cloud'
+          ? 'Every book, loan and history entry in the online library, plus the school details and shelves, will be replaced by <strong>' + esc(f.name) + '</strong>. Users and passwords stay as they are.'
+          : 'Everything in this browser will be replaced by <strong>' + esc(f.name) + '</strong>, including users and passwords.';
+        confirmBox('Restore this backup?', what, 'Restore', function () {
+          return Promise.resolve(S.importJSON(text)).then(function () {
+            if (!S.currentUser()) { S.signOut(); }
+            ui.sel = null; toast('Backup restored');
+          });
         });
       });
       t.value = '';
@@ -890,5 +933,19 @@
   var lastDay = null;
   setInterval(function () { var d = S.todayISO(); if (lastDay && d !== lastDay && !document.querySelector('dialog[open]')) render(); lastDay = d; }, 60000);
 
-  S.init().then(function () { lastDay = S.todayISO(); render(); });
+  S.onError(function (e) { toast((e && e.message) || String(e), true); });
+  S.onChange(function () {
+    // Don't wipe a settings form someone is typing in; it refreshes when they move on.
+    var a = document.activeElement;
+    if (route() === '/settings' && a && root.contains(a) && /^(INPUT|SELECT|TEXTAREA)$/.test(a.tagName)) return;
+    render();
+  });
+
+  S.init().then(function () { lastDay = S.todayISO(); render(); }).catch(function (e) {
+    root.innerHTML = '<div class="login"><div class="login__card"><div class="login__body">' +
+      '<div class="login__brand"><h1 class="serif">PHSS Library</h1></div>' +
+      '<p class="err" role="alert">' + esc((e && e.message) || String(e)) + '</p>' +
+      '<button type="button" class="btn btn--primary btn--block" onclick="location.reload()">Try again</button>' +
+    '</div></div></div>';
+  });
 })();
