@@ -120,13 +120,15 @@
     }
   }
 
-  /* The books-out and history lists scroll inside their own box; keep their place across re-renders. */
-  var listScroll = {};
+  /* The bookcase, books-out and history lists scroll inside their own box; keep their place across re-renders. */
+  var listScroll = {}, caseScroll = 0;
   function saveListScroll() {
     ['out', 'history'].forEach(function (k) { var el = document.getElementById('fit-' + k); if (el) listScroll[k] = el.scrollTop; });
+    var cs = document.getElementById('case-scroll'); if (cs) caseScroll = cs.scrollLeft;
   }
   function restoreListScroll() {
     ['out', 'history'].forEach(function (k) { var el = document.getElementById('fit-' + k); if (el && listScroll[k]) el.scrollTop = listScroll[k]; });
+    var cs = document.getElementById('case-scroll'); if (cs && caseScroll) cs.scrollLeft = caseScroll;
   }
   var resizeTimer;
   window.addEventListener('resize', function () { clearTimeout(resizeTimer); resizeTimer = setTimeout(render, 150); });
@@ -320,7 +322,7 @@
     return '<div class="casewrap">' +
       '<div class="case-top"><div class="rowtabs" role="group" aria-label="Shelf row">' + rowTabs + '</div>' +
         '<div class="rowtabs coltabs" role="group" aria-label="Shelf column">' + colTabs + '</div>' + legend + '</div>' +
-      '<div class="case"><div class="case__grid" style="grid-template-columns:repeat(' + db.layout.cols + ',minmax(0,1fr))">' + cols + '</div></div>' +
+      '<div class="case" id="case-scroll"><div class="case__grid" style="grid-template-columns:repeat(' + db.layout.cols + ',minmax(var(--case-col),1fr))">' + cols + '</div></div>' +
     '</div>';
   }
 
