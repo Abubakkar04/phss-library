@@ -1,0 +1,57 @@
+# PHSS Library — Reading Room
+
+The school library website for **Pallapatti Higher Secondary School**, built from the *Reading Room* design.
+
+It is a static site (plain HTML, CSS and JavaScript, no build step), so it runs free on GitHub Pages.
+
+## What it does
+
+- **Sign in** with Admin or Librarian accounts
+- **Bookcase**: Rows A–C × 5 columns × 10 places, drawn as real shelves. Click a spine to see the book
+- **Lend** a book to a student (name, class, due date) and **take returns**
+- **Out with students**: every loan, most urgent first, with overdue warnings
+- **History**: every lend, return, add, edit, move and removal
+- **Search** by title, author, student, class or slot code
+- **Export CSV** of books, loans or history
+- **Admin settings**: school name and photo, loan period, shelf size, users and roles, passwords, backup and restore
+- Five colour themes (Navy, Forest, Maroon, Teal, Night) and a phone layout with *Lend a book* and *Take a return* buttons
+
+## First sign-in
+
+| Username    | Password     | Role      |
+|-------------|--------------|-----------|
+| `admin`     | `admin123`   | Admin     |
+| `librarian` | `library123` | Librarian |
+
+Change both passwords straight away (Settings › Your password and Settings › Users).
+The library starts with sample books. Use **Settings › Data › Start fresh** to clear them.
+
+## Where the data lives
+
+Books, loans, history and users are saved in the **browser's local storage on the computer you use**.
+That means:
+
+- Use the site on one main library computer and browser.
+- **Download a backup** regularly (Settings › Data). Restore it to move to another computer.
+- Clearing the browser's site data deletes the library, so keep backups.
+- Passwords are stored as salted SHA-256 hashes. All checks happen in the browser, so these logins
+  keep casual users out but are not strong security.
+
+To share one library across several computers, the data layer (`js/store.js`) can be pointed at a
+free hosted database such as Supabase or Firebase later.
+
+## Run it locally
+
+Open `index.html` in a browser, or serve the folder:
+
+```bash
+python3 -m http.server 8000
+```
+
+## Publish on GitHub Pages
+
+Repository **Settings › Pages › Build and deployment**: Source *Deploy from a branch*, Branch `main`, folder `/ (root)`.
+
+---
+
+Developed by **ACS DEVELOPMENT**
