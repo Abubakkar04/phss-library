@@ -37,7 +37,7 @@
   };
 
   /* ---------- UI state (not saved) ---------- */
-  var ui = { tab: 'case', row: 'A', sel: null, q: '', lend: { student: '', cls: 'XII-A', due: '' }, lendErr: '', historyLimit: 40 };
+  var ui = { tab: 'case', row: 'A', sel: null, q: '', lend: { student: '', cls: 'XII-A', due: '' }, lendErr: '', historyLimit: 40, popup: false };
 
   /* ---------- toast ---------- */
   var toastEl = document.createElement('div');
@@ -107,6 +107,8 @@
     if (!user) { document.title = 'Sign in — PHSS Library'; root.innerHTML = viewLogin(); }
     else if (r === '/settings') { document.title = 'Settings — PHSS Library'; root.innerHTML = viewSettings(user); }
     else { document.title = 'PHSS Library — Reading Room'; root.innerHTML = viewLibrary(user); }
+
+    syncSlotDialog(user);
 
     if (focusId) {
       var el = document.getElementById(focusId);
@@ -246,10 +248,7 @@
             (isAdmin ? '<button type="button" class="btn btn--primary" data-act="add-book">' + ICON.plus + 'Add book</button>' : '') +
           '</div>' +
         '</section>' +
-        '<div class="split">' +
-          '<section class="split__main" id="panel-view" role="tabpanel" aria-labelledby="tab-' + ui.tab + '">' + body + '</section>' +
-          viewPanel(C, user) +
-        '</div>' +
+        '<section class="view" id="panel-view" role="tabpanel" aria-labelledby="tab-' + ui.tab + '">' + body + '</section>' +
       '</main>' +
       footer() +
       '<div class="mbar">' +
@@ -278,9 +277,9 @@
         else if (s.status === 'overdue') { cls += ' spine--overdue'; text = 'Late · ' + s.loan.student; }
         else { cls += ' spine--empty'; text = String(k); }
         if (!hit) cls += ' is-dim';
-        if (ui.sel === s.code) cls += ' is-sel';
+        if (ui.popup && ui.sel === s.code) cls += ' is-sel';
         var label = s.code + ': ' + (s.book ? s.book.title + (s.status === 'available' ? ', on the shelf' : ', with ' + s.loan.student + (s.status === 'overdue' ? ', overdue' : '')) : 'empty slot');
-        spines += '<button type="button" class="' + cls + '" style="' + style + 'height:' + h + 'px" aria-label="' + esc(label) + '" title="' + esc(label) + '" aria-pressed="' + (ui.sel === s.code) + '" data-act="pick" data-arg="' + s.code + '">' +
+        spines += '<button type="button" class="' + cls + '" style="' + style + 'height:' + h + 'px" aria-label="' + esc(label) + '" title="' + esc(label) + '" aria-haspopup="dialog" data-act="pick" data-arg="' + s.code + '">' +
           '<span class="spine__band spine__band--t" aria-hidden="true"></span><span class="spine__text" aria-hidden="true">' + esc(text) + '</span><span class="spine__band spine__band--b" aria-hidden="true"></span></button>';
       }
       cols += '<div class="case__col"><div class="case__label"><span>' + ui.row + c + '</span><span class="num">' + filled + '/' + db.layout.places + '</span></div>' +
@@ -398,7 +397,7 @@
     } else {
       h += '<p class="panel__note">You are signed in as Librarian, so you can lend and take back books. Book details and shelves are changed by the Admin.</p>';
     }
-    return '<aside class="panel" id="panel" aria-label="Selected book">' + h + '</aside>';
+    return h;
   }
 
   function classOptions(selected) {
@@ -507,6 +506,43 @@
         '<nav class="toc" aria-label="Settings sections">' + toc.join('') + '<a href="#/">← Back to library</a></nav>' +
         '<div class="sections">' + sections.join('') + '</div>' +
       '</div></main>' + footer() + '</div>';
+  }
+
+  /* ---------- slot popup ---------- */
+  var slotDlg = null;
+  var CLOSE_ICON = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>';
+  function slotDialogHTML(C, user) {
+    return '<div class="slotdlg__top"><h2 class="eyebrow muted" id="slot-dlg-title">Slot ' + esc(ui.sel) + '</h2>' +
+      '<button type="button" class="iconbtn" data-act="close-slot" aria-label="Close">' + CLOSE_ICON + '</button></div>' +
+      '<div class="panel panel--dlg">' + viewPanel(C, user) + '</div>';
+  }
+  function closeSlotQuiet() {
+    ui.popup = false;
+    if (slotDlg) { var d = slotDlg; slotDlg = null; if (d.open) d.close(); d.remove(); }
+  }
+  function syncSlotDialog(user) {
+    var C = user && ui.popup && route() !== '/settings' ? compute() : null;
+    if (!C || !C.slots[ui.sel]) { closeSlotQuiet(); return; }
+    if (!slotDlg) {
+      var d = document.createElement('dialog');
+      d.className = 'modal modal--slot';
+      d.setAttribute('aria-labelledby', 'slot-dlg-title');
+      d.addEventListener('close', function () {
+        if (slotDlg !== d) return;
+        slotDlg = null; ui.popup = false; d.remove();
+        var code = ui.sel;
+        render();
+        var sp = document.querySelector('.spine[data-arg="' + code + '"]');
+        if (sp) sp.focus({ preventScroll: true });
+      });
+      d.addEventListener('click', function (e) { if (e.target === d) d.close(); });
+      document.body.appendChild(d);
+      slotDlg = d;
+      d.innerHTML = slotDialogHTML(C, user);
+      d.showModal();
+    } else {
+      slotDlg.innerHTML = slotDialogHTML(C, user);
+    }
   }
 
   /* ---------- modal ---------- */
@@ -647,25 +683,27 @@
 
   var actions = {
     theme: function (id) { S.setTheme(id); render(); },
-    signout: function () { S.signOut(); ui.sel = null; ui.q = ''; ui.tab = 'case'; location.hash = '#/'; render(); },
+    signout: function () { closeSlotQuiet(); S.signOut(); ui.sel = null; ui.q = ''; ui.tab = 'case'; location.hash = '#/'; render(); },
     tab: function (id) { ui.tab = id; render(); },
     row: function (r) { ui.row = r; ui.sel = null; render(); },
     pick: function (code) {
-      ui.sel = code; ui.lendErr = ''; render();
-      if (window.innerWidth <= 720) { var p = document.getElementById('panel'); if (p) p.scrollIntoView({ behavior: 'smooth', block: 'start' }); }
+      if (ui.sel !== code) { ui.lend.student = ''; }
+      ui.sel = code; ui.lendErr = ''; ui.popup = true; render();
     },
     'return': function (bookId) {
       var b = S.bookById(bookId);
-      if (attempt(function () { S.returnBook(bookId, byName()); })) { ui.sel = b.slot; render(); toast(b.title + ' is back in ' + b.slot); }
+      if (attempt(function () { S.returnBook(bookId, byName()); })) { ui.sel = b.slot; closeSlotQuiet(); render(); toast(b.title + ' is back in ' + b.slot); }
     },
+    'close-slot': function () { if (slotDlg) slotDlg.close(); },
     'more-history': function () { ui.historyLimit += 40; render(); },
     export: exportCSV,
-    'open-lend': openLendDialog,
+    'open-lend': function () { closeSlotQuiet(); render(); openLendDialog(); },
     'take-return': function () {
       ui.tab = 'out'; render();
       var t = document.querySelector('.tools'); if (t) t.scrollIntoView({ behavior: 'smooth', block: 'start' });
     },
     'add-book': function (slot) {
+      closeSlotQuiet(); render();
       if (!S.emptySlots().length) { toast('Every slot is full. Add more shelves in Settings first.', true); return; }
       modal(bookForm(null, slot || null), function (d) {
         var v = cleanBook(d); if (typeof v === 'string') return v;
@@ -675,6 +713,7 @@
       }, { ok: 'Add book' });
     },
     'edit-book': function (id) {
+      closeSlotQuiet(); render();
       var book = S.bookById(id);
       modal(bookForm(book), function (d) {
         var v = cleanBook(d); if (typeof v === 'string') return v;
@@ -684,6 +723,7 @@
       });
     },
     'move-book': function (id) {
+      closeSlotQuiet(); render();
       var book = S.bookById(id);
       var opts = S.emptySlots().map(function (s) { return '<option value="' + s + '">' + s + '</option>'; }).join('');
       if (!opts) { toast('There is no empty slot to move it to.', true); return; }
@@ -696,6 +736,7 @@
       }, { ok: 'Move book' });
     },
     'remove-book': function (id) {
+      closeSlotQuiet(); render();
       var book = S.bookById(id);
       confirmBox('Remove this book?', '<strong>' + esc(book.title) + '</strong> will be taken off the bookcase and slot <strong class="num">' + book.slot + '</strong> becomes empty. Its past loans stay in the history.', 'Remove book', function () {
         S.removeBook(id, byName()); toast('Removed ' + book.title);
@@ -751,7 +792,7 @@
       var b = S.bookById(bookId);
       if (attempt(function () { S.lend(bookId, student, ui.lend.cls, ui.lend.due, byName()); })) {
         ui.lend.student = ''; ui.lend.due = ''; ui.lendErr = '';
-        render(); toast('Lent ' + b.title + ' to ' + student);
+        closeSlotQuiet(); render(); toast('Lent ' + b.title + ' to ' + student);
       }
     },
     school: function (form) {
@@ -800,20 +841,20 @@
     if (el.tagName === 'A') ev.preventDefault();
     fn(el.getAttribute('data-arg'));
   });
-  root.addEventListener('submit', function (ev) {
+  document.addEventListener('submit', function (ev) {
     var form = ev.target.closest('[data-form]');
     if (!form) return;
     ev.preventDefault();
     var fn = forms[form.getAttribute('data-form')];
     if (fn) fn(form);
   });
-  root.addEventListener('input', function (ev) {
+  document.addEventListener('input', function (ev) {
     var t = ev.target;
     if (t.getAttribute('data-input') === 'q') { ui.q = t.value; ui.historyLimit = 40; render(); return; }
     var bind = t.getAttribute('data-bind');
     if (bind) { ui.lend[bind] = t.value; if (bind === 'student' && ui.lendErr && t.value.trim()) { ui.lendErr = ''; } }
   });
-  root.addEventListener('change', function (ev) {
+  document.addEventListener('change', function (ev) {
     var t = ev.target;
     var bind = t.getAttribute('data-bind');
     if (bind) { ui.lend[bind] = t.value; return; }

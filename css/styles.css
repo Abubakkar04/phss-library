@@ -350,3 +350,13 @@ dialog.modal::backdrop { background: rgba(10, 14, 24, 0.55); }
 @media print {
   .hdr__bar, .tools__right, .mbar, .panel, .ftr { display: none !important; }
 }
+
+/* ---------- Slot popup ---------- */
+.view { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+dialog.modal--slot { width: min(420px, calc(100vw - 32px)); max-height: calc(100vh - 32px); overflow: auto; }
+.slotdlg__top { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 10px 10px 0 20px; }
+.slotdlg__top h2 { margin: 0; font-size: 12px; }
+.iconbtn { width: 44px; height: 44px; border-radius: 50%; border: 0; background: transparent; color: var(--muted); display: inline-flex; align-items: center; justify-content: center; }
+.iconbtn:hover { background: var(--track); color: var(--ink); }
+.panel--dlg { border: 0; border-radius: 0; padding: 8px 20px 20px; flex: none; background: transparent; }
+.modal--slot form { padding: 0; }
