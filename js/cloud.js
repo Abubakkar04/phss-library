@@ -23,7 +23,10 @@ window.Cloud = (function () {
     else if (/loans_one_open_per_book/.test(m)) m = 'Someone else has just lent this book.';
     else if (/books_slot_key/.test(m)) m = 'Someone else has just put a book in that slot.';
     else if (/JWT|not authorized|permission denied|row-level security/i.test(m)) m = 'You do not have permission to do that. Try signing in again.';
-    var e = new Error(m); e.original = err; return e;
+    var e = new Error(m); e.original = err;
+    var raw = (err && (err.message || err.error_description || err.msg)) || '';
+    if (raw && raw !== m) e.detail = raw + (err && err.code ? ' (' + err.code + ')' : '');
+    return e;
   }
   function email(username) {
     var u = String(username || '').trim().toLowerCase();

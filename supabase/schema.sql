@@ -168,6 +168,16 @@ grant execute on function public.claim_first_admin(text, text), public.mark_pass
   public.admin_delete_user(uuid), public.replace_library_data(jsonb, jsonb, jsonb, boolean) to authenticated;
 grant execute on function public.library_is_set_up() to anon, authenticated;
 
+-- ---------------------------------------------------------------- table access for the website
+-- New Supabase projects no longer open new tables to the website automatically, so grant exactly what it needs.
+-- The row-level security rules below still decide which rows each person may read or change.
+
+grant usage on schema public to anon, authenticated;
+grant select on public.library to anon, authenticated;
+grant update on public.library to authenticated;
+grant select, insert, update, delete on public.profiles, public.books, public.loans, public.events to authenticated;
+grant execute on function public.is_member(), public.is_admin() to anon, authenticated;
+
 -- ---------------------------------------------------------------- who can see and change what
 
 alter table public.profiles enable row level security;

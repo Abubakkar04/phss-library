@@ -933,7 +933,7 @@
   var lastDay = null;
   setInterval(function () { var d = S.todayISO(); if (lastDay && d !== lastDay && !document.querySelector('dialog[open]')) render(); lastDay = d; }, 60000);
 
-  S.onError(function (e) { toast((e && e.message) || String(e), true); });
+  S.onError(function (e) { if (e && e.detail && window.console) console.warn('Supabase:', e.detail); toast((e && e.message) || String(e), true); });
   S.onChange(function () {
     // Don't wipe a settings form someone is typing in; it refreshes when they move on.
     var a = document.activeElement;
@@ -945,6 +945,7 @@
     root.innerHTML = '<div class="login"><div class="login__card"><div class="login__body">' +
       '<div class="login__brand"><h1 class="serif">PHSS Library</h1></div>' +
       '<p class="err" role="alert">' + esc((e && e.message) || String(e)) + '</p>' +
+      (e && e.detail ? '<p class="muted" style="margin:0;font-size:13px;color:#5A6070">Details from Supabase: ' + esc(e.detail) + '</p>' : '') +
       '<button type="button" class="btn btn--primary btn--block" onclick="location.reload()">Try again</button>' +
     '</div></div></div>';
   });
