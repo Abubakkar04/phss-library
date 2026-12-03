@@ -39,7 +39,7 @@
   };
 
   /* ---------- UI state (not saved) ---------- */
-  var ui = { tab: 'case', row: 'A', sel: null, q: '', lend: { student: '', cls: 'XII-A', due: '' }, lendErr: '', popup: false, loginErr: '', loginUser: '', col: 1, page: { out: 0, history: 0 }, per: { out: 6, history: 8 }, stab: null, hideNotice: false };
+  var ui = { tab: 'case', row: 'A', sel: null, q: '', lend: { student: '', cls: 'XII-A', due: '' }, lendErr: '', popup: false, loginErr: '', loginUser: '', col: 1, stab: null, hideNotice: false };
 
   /* ---------- toast ---------- */
   var toastEl = document.createElement('div');
@@ -104,6 +104,7 @@
 
     // Remember focus so typing in a field survives a re-render.
     var a = document.activeElement, focusId = a && a.id, selStart = null, selEnd = null;
+    saveListScroll();
     try { if (a && 'selectionStart' in a) { selStart = a.selectionStart; selEnd = a.selectionEnd; } } catch (e) {}
 
     if (!user) { document.title = (S.needsSetup() ? 'Set up' : 'Sign in') + ' — PHSS Library'; root.innerHTML = viewLogin(); }
@@ -111,7 +112,7 @@
     else { document.title = 'PHSS Library — Reading Room'; root.innerHTML = viewLibrary(user); }
 
     syncSlotDialog(user);
-    if (user && r !== '/settings') fitLists();
+    if (user && r !== '/settings') restoreListScroll();
 
     if (focusId) {
       var el = document.getElementById(focusId);
@@ -119,27 +120,13 @@
     }
   }
 
-  /* Works out how many cards or history rows fit on screen, so lists page instead of scrolling. */
-  var fitting = false;
-  function fitLists() {
-    if (fitting) return;
-    var kind = ui.tab === 'out' ? 'out' : (ui.tab === 'history' ? 'history' : null);
-    if (!kind) return;
-    var box = document.getElementById('fit-' + kind);
-    if (!box || !box.children.length) return;
-    var cs = getComputedStyle(box);
-    var gap = parseFloat(cs.rowGap) || 0;
-    var itemH = 0;
-    Array.prototype.forEach.call(box.children, function (el) { itemH = Math.max(itemH, el.offsetHeight); });
-    var avail = box.clientHeight - (parseFloat(cs.paddingTop) || 0) - (parseFloat(cs.paddingBottom) || 0);
-    var cols = kind === 'out' ? Math.max(1, cs.gridTemplateColumns.split(' ').filter(Boolean).length) : 1;
-    var per = cols * Math.max(1, Math.floor((avail + gap) / (itemH + gap)));
-    if (per !== ui.per[kind]) {
-      var first = ui.page[kind] * ui.per[kind];
-      ui.per[kind] = per;
-      ui.page[kind] = Math.floor(first / per);
-      fitting = true; try { render(); } finally { fitting = false; }
-    }
+  /* The books-out and history lists scroll inside their own box; keep their place across re-renders. */
+  var listScroll = {};
+  function saveListScroll() {
+    ['out', 'history'].forEach(function (k) { var el = document.getElementById('fit-' + k); if (el) listScroll[k] = el.scrollTop; });
+  }
+  function restoreListScroll() {
+    ['out', 'history'].forEach(function (k) { var el = document.getElementById('fit-' + k); if (el && listScroll[k]) el.scrollTop = listScroll[k]; });
   }
   var resizeTimer;
   window.addEventListener('resize', function () { clearTimeout(resizeTimer); resizeTimer = setTimeout(render, 150); });
@@ -180,22 +167,6 @@
       '<span class="credit">Developed by <strong>ACS DEVELOPMENT</strong></span>' +
     '</div></footer>';
   }
-  function pager(kind, page, pages) {
-    if (pages <= 1) return '';
-    return '<div class="pager" role="group" aria-label="Pages">' +
-      '<button type="button" class="btn btn--sm" data-act="page" data-arg="' + kind + ':-1"' + (page <= 0 ? ' disabled' : '') + ' aria-label="Previous page">' + ICON.prev + '</button>' +
-      '<span class="num"><span class="lg-only">Page </span>' + (page + 1) + '<span class="lg-only"> of </span><span class="sm-only">/</span>' + pages + '</span>' +
-      '<button type="button" class="btn btn--sm" data-act="page" data-arg="' + kind + ':1"' + (page >= pages - 1 ? ' disabled' : '') + ' aria-label="Next page">' + ICON.next + '</button>' +
-    '</div>';
-  }
-  function pageSlice(kind, list) {
-    var per = Math.max(1, ui.per[kind] || 1);
-    var pages = Math.max(1, Math.ceil(list.length / per));
-    if (ui.page[kind] > pages - 1) ui.page[kind] = pages - 1;
-    if (ui.page[kind] < 0) ui.page[kind] = 0;
-    return { items: list.slice(ui.page[kind] * per, ui.page[kind] * per + per), page: ui.page[kind], pages: pages };
-  }
-
   /* ---------- Login ---------- */
   function viewLogin() {
     var school = S.db.school;
@@ -355,8 +326,7 @@
 
   function viewOut(C, q) {
     var list = C.out.filter(function (s) { return matches(s, q); });
-    var P = pageSlice('out', list);
-    var cards = P.items.map(function (s) {
+    var cards = list.map(function (s) {
       var pct = loanPct(s.loan, C.today);
       return '<article class="card">' +
         '<div class="card__who"><span class="avatar" aria-hidden="true" style="background:' + s.book.cover + '">' + esc(initials(s.loan.student)) + '</span>' +
@@ -372,7 +342,7 @@
     }).join('');
     var nOver = C.out.filter(function (s) { return s.d < 0; }).length;
     return '<div class="listwrap">' +
-      '<div class="listhead"><span class="muted num">' + plural(C.out.length, 'book') + ' out · ' + nOver + ' overdue<span class="lg-only"> · most urgent first</span>' + (q ? ' · ' + list.length + ' match' : '') + '</span>' + pager('out', P.page, P.pages) + '</div>' +
+      '<div class="listhead"><span class="muted num">' + plural(C.out.length, 'book') + ' out · ' + nOver + ' overdue<span class="lg-only"> · most urgent first</span>' + (q ? ' · ' + list.length + ' match' : '') + '</span></div>' +
       (list.length ? '<div class="cards" id="fit-out">' + cards + '</div>' : '<p class="muted" style="margin:0">' + (q ? 'No books out match your search.' : 'No books are out right now.') + '</p>') +
     '</div>';
   }
@@ -397,8 +367,7 @@
   function viewHistory(C, q) {
     var all = sortedEvents(q);
     if (!all.length) return '<p class="muted" style="margin:0">' + (q ? 'Nothing in the history matches your search.' : 'Nothing has happened yet. Lending and returns will show here.') + '</p>';
-    var P = pageSlice('history', all);
-    var rows = P.items.map(function (e) {
+    var rows = all.map(function (e) {
       var L = EVENT_LOOK[e.type] || EVENT_LOOK.edited;
       var who = e.student ? esc(e.student) + ' · ' + esc(e.cls) + ' · by ' + esc(e.by) : 'by ' + esc(e.by);
       var where = e.type === 'moved' && e.from ? 'from <span class="num" style="font-weight:600">' + esc(e.from) + '</span> to' : L.prep;
@@ -409,7 +378,7 @@
         '<span class="muted num ev__when">' + whenText(e.at, C.today) + '</span></div></div>';
     }).join('');
     return '<div class="listwrap">' +
-      '<div class="listhead"><span class="muted num">' + plural(all.length, 'entry').replace('entrys', 'entries') + (q ? ' match' : '<span class="lg-only">, newest first</span>') + '</span>' + pager('history', P.page, P.pages) + '</div>' +
+      '<div class="listhead"><span class="muted num">' + plural(all.length, 'entry').replace('entrys', 'entries') + (q ? ' match' : '<span class="lg-only">, newest first</span>') + '</span></div>' +
       '<div class="timeline" id="fit-history">' + rows + '</div>' +
     '</div>';
   }
@@ -737,7 +706,6 @@
     tab: function (id) { ui.tab = id; render(); },
     row: function (r) { ui.row = r; ui.sel = null; render(); },
     col: function (c) { ui.col = parseInt(c, 10) || 1; render(); },
-    page: function (arg) { var p = arg.split(':'); ui.page[p[0]] = (ui.page[p[0]] || 0) + parseInt(p[1], 10); render(); },
     stab: function (id) { ui.stab = id; render(); var h = document.getElementById('s-h'); if (h) { h.setAttribute('tabindex', '-1'); h.focus({ preventScroll: true }); } },
     'hide-notice': function () { ui.hideNotice = true; render(); },
     'add-user': function () {
@@ -931,7 +899,7 @@
   });
   document.addEventListener('input', function (ev) {
     var t = ev.target;
-    if (t.getAttribute('data-input') === 'q') { ui.q = t.value; ui.page.out = 0; ui.page.history = 0; render(); return; }
+    if (t.getAttribute('data-input') === 'q') { ui.q = t.value; listScroll = {}; render(); return; }
     var bind = t.getAttribute('data-bind');
     if (bind) { ui.lend[bind] = t.value; if (bind === 'student' && ui.lendErr && t.value.trim()) { ui.lendErr = ''; } }
   });
