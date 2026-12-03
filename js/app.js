@@ -33,11 +33,13 @@
     photo: '<svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="9" cy="10" r="2"/><path d="M21 16l-5-5-9 8"/></svg>',
     search: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>',
     plus: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>',
+    prev: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg>',
+    next: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>',
     download: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg>'
   };
 
   /* ---------- UI state (not saved) ---------- */
-  var ui = { tab: 'case', row: 'A', sel: null, q: '', lend: { student: '', cls: 'XII-A', due: '' }, lendErr: '', historyLimit: 40, popup: false, loginErr: '', loginUser: '' };
+  var ui = { tab: 'case', row: 'A', sel: null, q: '', lend: { student: '', cls: 'XII-A', due: '' }, lendErr: '', popup: false, loginErr: '', loginUser: '', col: 1, page: { out: 0, history: 0 }, per: { out: 6, history: 8 }, stab: null, hideNotice: false };
 
   /* ---------- toast ---------- */
   var toastEl = document.createElement('div');
@@ -109,6 +111,7 @@
     else { document.title = 'PHSS Library — Reading Room'; root.innerHTML = viewLibrary(user); }
 
     syncSlotDialog(user);
+    if (user && r !== '/settings') fitLists();
 
     if (focusId) {
       var el = document.getElementById(focusId);
@@ -116,50 +119,81 @@
     }
   }
 
+  /* Works out how many cards or history rows fit on screen, so lists page instead of scrolling. */
+  var fitting = false;
+  function fitLists() {
+    if (fitting) return;
+    var kind = ui.tab === 'out' ? 'out' : (ui.tab === 'history' ? 'history' : null);
+    if (!kind) return;
+    var box = document.getElementById('fit-' + kind);
+    if (!box || !box.children.length) return;
+    var cs = getComputedStyle(box);
+    var gap = parseFloat(cs.rowGap) || 0;
+    var itemH = 0;
+    Array.prototype.forEach.call(box.children, function (el) { itemH = Math.max(itemH, el.offsetHeight); });
+    var avail = box.clientHeight - (parseFloat(cs.paddingTop) || 0) - (parseFloat(cs.paddingBottom) || 0);
+    var cols = kind === 'out' ? Math.max(1, cs.gridTemplateColumns.split(' ').filter(Boolean).length) : 1;
+    var per = cols * Math.max(1, Math.floor((avail + gap) / (itemH + gap)));
+    if (per !== ui.per[kind]) {
+      var first = ui.page[kind] * ui.per[kind];
+      ui.per[kind] = per;
+      ui.page[kind] = Math.floor(first / per);
+      fitting = true; try { render(); } finally { fitting = false; }
+    }
+  }
+  var resizeTimer;
+  window.addEventListener('resize', function () { clearTimeout(resizeTimer); resizeTimer = setTimeout(render, 150); });
+
   /* ---------- shared pieces ---------- */
-  function header(user, withHero) {
+  function header(user, sub, flat) {
     var school = S.db.school;
     var theme = S.getTheme();
     var isAdmin = user.role === 'Admin';
     var onSettings = route() === '/settings';
-    return '<header class="hdr">' +
-      '<div class="wrap hdr__bar">' +
-        '<span class="eyebrow">' + esc(school.subtitle) + '</span>' +
-        '<nav class="hdr__nav" aria-label="Account">' +
-          '<div class="themes" role="group" aria-label="Colour theme">' +
-            THEMES.map(function (t) {
-              return '<button type="button" data-act="theme" data-arg="' + t.id + '" aria-label="Theme: ' + t.name + '" aria-pressed="' + (t.id === theme) + '"><span style="background:' + t.swatch + '"></span></button>';
-            }).join('') +
-          '</div>' +
-          '<span class="pill-role" title="' + esc(user.name) + '">' + esc(user.role) + '</span>' +
-          (onSettings
-            ? '<a class="hdr__link" href="#/">Library</a>'
-            : '<a class="hdr__link" href="#/settings">' + (isAdmin ? 'Settings' : 'Account') + '</a>') +
-          '<button type="button" class="hdr__link" data-act="signout">Sign out</button>' +
-        '</nav>' +
-      '</div>' +
-      '<div class="wrap hdr__hero' + (withHero ? '' : ' hdr__hero--short') + '">' +
-        '<div class="hdr__id">' +
-          '<div class="hdr__seal" aria-hidden="true">' + ICON.book + '</div>' +
-          '<div class="hdr__names">' +
-            '<span class="ta" lang="ta">' + esc(school.nameTa) + '</span>' +
-            '<h1 class="serif">' + esc(school.nameEn) + '</h1>' +
-            '<span class="hdr__date">' + (withHero ? esc(longDate()) : (isAdmin ? 'Admin settings' : 'Your account')) + '</span>' +
-          '</div>' +
+    return '<header class="hdr' + (flat ? ' hdr--flat' : '') + '"><div class="wrap hdr__in">' +
+      '<div class="hdr__id">' +
+        '<div class="hdr__seal" aria-hidden="true">' + ICON.book + '</div>' +
+        '<div class="hdr__names">' +
+          '<span class="ta" lang="ta">' + esc(school.nameTa) + '</span>' +
+          '<h1 class="serif">' + esc(school.nameEn) + '</h1>' +
+          '<span class="hdr__meta"><span class="eyebrow">' + esc(school.subtitle) + '</span><span aria-hidden="true">·</span><span>' + esc(sub) + '</span></span>' +
         '</div>' +
-        (withHero
-          ? (school.photo
-              ? '<div class="hdr__photo has-photo" role="img" aria-label="School photo" style="background-image:url(\'' + school.photo + '\')"></div>'
-              : '<div class="hdr__photo" role="img" aria-label="School photo placeholder">' + ICON.photo + '<span>' + (isAdmin ? 'Add a school photo in Settings' : 'School photo') + '</span></div>')
-          : '') +
       '</div>' +
-    '</header>';
+      (school.photo ? '<div class="hdr__photo" role="img" aria-label="School photo" style="background-image:url(\'' + school.photo + '\')"></div>' : '') +
+      '<nav class="hdr__nav" aria-label="Account">' +
+        '<div class="themes" role="group" aria-label="Colour theme">' +
+          THEMES.map(function (t) {
+            return '<button type="button" data-act="theme" data-arg="' + t.id + '" aria-label="Theme: ' + t.name + '" aria-pressed="' + (t.id === theme) + '"><span style="background:' + t.swatch + '"></span></button>';
+          }).join('') +
+        '</div>' +
+        '<span class="pill-role" title="' + esc(user.name) + '">' + esc(user.role) + '</span>' +
+        (onSettings
+          ? '<a class="hdr__link" href="#/">Library</a>'
+          : '<a class="hdr__link" href="#/settings">' + (isAdmin ? 'Settings' : 'Account') + '</a>') +
+        '<button type="button" class="hdr__link" data-act="signout">Sign out</button>' +
+      '</nav>' +
+    '</div></header>';
   }
   function footer() {
     return '<footer class="ftr"><div class="wrap">' +
-      '<span><span lang="ta">' + esc(S.db.school.nameTa) + '</span> · PHSS Library</span>' +
+      '<span class="ftr__school"><span lang="ta">' + esc(S.db.school.nameTa) + '</span> · PHSS Library</span>' +
       '<span class="credit">Developed by <strong>ACS DEVELOPMENT</strong></span>' +
     '</div></footer>';
+  }
+  function pager(kind, page, pages) {
+    if (pages <= 1) return '';
+    return '<div class="pager" role="group" aria-label="Pages">' +
+      '<button type="button" class="btn btn--sm" data-act="page" data-arg="' + kind + ':-1"' + (page <= 0 ? ' disabled' : '') + ' aria-label="Previous page">' + ICON.prev + '</button>' +
+      '<span class="num"><span class="lg-only">Page </span>' + (page + 1) + '<span class="lg-only"> of </span><span class="sm-only">/</span>' + pages + '</span>' +
+      '<button type="button" class="btn btn--sm" data-act="page" data-arg="' + kind + ':1"' + (page >= pages - 1 ? ' disabled' : '') + ' aria-label="Next page">' + ICON.next + '</button>' +
+    '</div>';
+  }
+  function pageSlice(kind, list) {
+    var per = Math.max(1, ui.per[kind] || 1);
+    var pages = Math.max(1, Math.ceil(list.length / per));
+    if (ui.page[kind] > pages - 1) ui.page[kind] = pages - 1;
+    if (ui.page[kind] < 0) ui.page[kind] = 0;
+    return { items: list.slice(ui.page[kind] * per, ui.page[kind] * per + per), page: ui.page[kind], pages: pages };
   }
 
   /* ---------- Login ---------- */
@@ -216,6 +250,7 @@
     var isAdmin = user.role === 'Admin';
     var rows = S.rows();
     if (rows.indexOf(ui.row) < 0) ui.row = rows[0];
+    if (ui.col > S.db.layout.cols) ui.col = 1;
     if (!ui.sel || !C.slots[ui.sel]) {
       var firstBook = Object.keys(C.slots).filter(function (k) { return C.slots[k].row === ui.row && C.slots[k].book; })[0];
       ui.sel = firstBook || S.slotCode(ui.row, 1, 1);
@@ -223,22 +258,23 @@
     var q = ui.q.trim().toLowerCase();
     var n = C.n;
 
-    var notices = '';
-    if (user.mustChange) notices += '<div class="callout" role="note">You are using the starting password. <a href="#/settings">Change it in ' + (isAdmin ? 'Settings' : 'Account') + '</a> so nobody else can sign in as you.</div>';
-    if (isAdmin && S.db.demo) notices += '<div class="callout callout--info" role="note">You are looking at sample books and loans. When you are ready to enter your own, go to <a href="#/settings">Settings › Data</a> and choose <strong>Start fresh</strong>.</div>';
+    var notice = '';
+    if (!ui.hideNotice) {
+      if (user.mustChange) notice = 'You are using the starting password. <a href="#/settings">Change it in ' + (isAdmin ? 'Settings' : 'Account') + '</a> so nobody else can sign in as you.';
+      else if (isAdmin && S.db.demo) notice = 'These are sample books. When you are ready, go to <a href="#/settings">Settings › Data</a> and choose <strong>Start fresh</strong>.';
+    }
 
     var stats = [
-      { label: 'Slots', value: String(n.slots), sub: rows.length + ' rows × ' + S.db.layout.cols + ' columns × ' + S.db.layout.places, dot: '#8B8F99', extra: true },
-      { label: 'Books', value: String(n.books), sub: plural(n.slots - n.books, 'slot') + ' free', dot: 'var(--brass)', extra: true },
-      { label: 'Available', value: String(n.avail), sub: 'on the shelves', dot: '#3C8A63' },
+      { label: 'Slots', value: String(n.slots), sub: rows.length + ' × ' + S.db.layout.cols + ' × ' + S.db.layout.places, dot: '#8B8F99', extra: true },
+      { label: 'Books', value: String(n.books), sub: (n.slots - n.books) + ' free', dot: 'var(--brass)', extra: true },
+      { label: 'Available', value: String(n.avail), sub: 'on shelves', dot: '#3C8A63' },
       { label: 'Pending', value: String(n.pend), sub: 'with students', dot: '#D9A23A' },
-      { label: 'Overdue', value: String(n.over), sub: 'past their due date', dot: '#C2412F', danger: true },
-      { label: 'Total value', value: inr(n.value), sub: 'sum of book rates', dot: 'var(--primary)', extra: true }
+      { label: 'Overdue', value: String(n.over), sub: 'past due', dot: '#C2412F', danger: true },
+      { label: 'Total value', value: inr(n.value), sub: 'book rates', dot: 'var(--primary)', extra: true }
     ].map(function (s) {
       return '<div class="stat' + (s.extra ? ' stat--extra' : '') + (s.danger ? ' stat--danger' : '') + '">' +
         '<span class="stat__label"><i style="background:' + s.dot + '"></i>' + s.label + '</span>' +
-        '<span class="stat__value serif num">' + esc(s.value) + '</span>' +
-        '<span class="stat__sub">' + esc(s.sub) + '</span></div>';
+        '<span class="stat__row"><span class="stat__value serif num">' + esc(s.value) + '</span><span class="stat__sub">' + esc(s.sub) + '</span></span></div>';
     }).join('');
 
     var tabs = [['case', 'Bookcase', null], ['out', 'Out with students', n.pend], ['history', 'History', null]].map(function (t) {
@@ -248,34 +284,38 @@
 
     var body = ui.tab === 'out' ? viewOut(C, q) : (ui.tab === 'history' ? viewHistory(C, q) : viewCase(C, q));
 
-    return '<div class="app">' + header(user, true) +
+    return '<div class="app">' + header(user, longDate()) +
       '<main class="main wrap" id="main">' +
         '<section class="stats" aria-label="Library at a glance">' + stats + '</section>' +
-        notices +
+        (notice ? '<div class="notice" role="note"><span>' + notice + '</span><button type="button" class="iconbtn iconbtn--sm" data-act="hide-notice" aria-label="Hide this message">' + CLOSE_ICON + '</button></div>' : '') +
         '<section class="tools" aria-label="Tools">' +
           '<div class="tabs" role="tablist" aria-label="Views">' + tabs + '</div>' +
           '<div class="tools__right">' +
             '<label class="search"><span class="sr-only">Search</span>' + ICON.search +
               '<input id="q" type="search" data-input="q" value="' + esc(ui.q) + '" placeholder="Search title, author, student, slot" autocomplete="off"></label>' +
-            '<button type="button" class="btn" data-act="export">' + ICON.download + 'Export CSV</button>' +
-            (isAdmin ? '<button type="button" class="btn btn--primary" data-act="add-book">' + ICON.plus + 'Add book</button>' : '') +
+            '<button type="button" class="btn" data-act="export" aria-label="Export CSV">' + ICON.download + '<span class="btn__txt">Export CSV</span></button>' +
+            (isAdmin ? '<button type="button" class="btn btn--primary" data-act="add-book" aria-label="Add book">' + ICON.plus + '<span class="btn__txt">Add book</span></button>' : '') +
           '</div>' +
         '</section>' +
         '<section class="view" id="panel-view" role="tabpanel" aria-labelledby="tab-' + ui.tab + '">' + body + '</section>' +
       '</main>' +
-      footer() +
       '<div class="mbar">' +
         '<button type="button" class="btn btn--primary" data-act="open-lend">Lend a book</button>' +
         '<button type="button" class="btn btn--outline" data-act="take-return">Take a return</button>' +
       '</div>' +
+      footer() +
     '</div>';
   }
 
   function viewCase(C, q) {
     var db = S.db, rows = S.rows(), hits = 0;
     var rowTabs = rows.map(function (r) {
-      return '<button type="button" class="rowtab" aria-pressed="' + (ui.row === r) + '" data-act="row" data-arg="' + r + '">Row ' + r + ' <span class="num">' + C.rowCount[r] + '/' + (db.layout.cols * db.layout.places) + '</span></button>';
+      return '<button type="button" class="rowtab" aria-pressed="' + (ui.row === r) + '" aria-label="Row ' + r + ', ' + C.rowCount[r] + ' books" data-act="row" data-arg="' + r + '"><span class="rt-word">Row </span>' + r + ' <span class="num rt-count">' + C.rowCount[r] + '/' + (db.layout.cols * db.layout.places) + '</span></button>';
     }).join('');
+    var colTabs = '';
+    for (var cc = 1; cc <= db.layout.cols; cc++) {
+      colTabs += '<button type="button" class="rowtab coltab" aria-pressed="' + (ui.col === cc) + '" aria-label="Column ' + cc + '" data-act="col" data-arg="' + cc + '">' + ui.row + cc + '</button>';
+    }
     var cols = '';
     for (var c = 1; c <= db.layout.cols; c++) {
       var spines = '', filled = 0;
@@ -284,56 +324,56 @@
         var hit = matches(s, q);
         if (s.book) filled++;
         if (q && hit && s.book) hits++;
-        var cls = 'spine', text, h = 172, style = '';
-        if (s.status === 'available') { text = s.book.title; h = 156 + ((k * 13 + c * 7) % 34); style = 'background:' + s.book.cover + ';'; }
+        var cls = 'spine', text, h = 88, style = '';
+        if (s.status === 'available') { text = s.book.title; h = 78 + ((k * 13 + c * 7) % 19); style = 'background:' + s.book.cover + ';'; }
         else if (s.status === 'pending') { cls += ' spine--pending'; text = 'Out · ' + s.loan.student; }
         else if (s.status === 'overdue') { cls += ' spine--overdue'; text = 'Late · ' + s.loan.student; }
         else { cls += ' spine--empty'; text = String(k); }
         if (!hit) cls += ' is-dim';
         if (ui.popup && ui.sel === s.code) cls += ' is-sel';
         var label = s.code + ': ' + (s.book ? s.book.title + (s.status === 'available' ? ', on the shelf' : ', with ' + s.loan.student + (s.status === 'overdue' ? ', overdue' : '')) : 'empty slot');
-        spines += '<button type="button" class="' + cls + '" style="' + style + 'height:' + h + 'px" aria-label="' + esc(label) + '" title="' + esc(label) + '" aria-haspopup="dialog" data-act="pick" data-arg="' + s.code + '">' +
+        spines += '<button type="button" class="' + cls + '" style="' + style + 'height:' + h + '%" aria-label="' + esc(label) + '" title="' + esc(label) + '" aria-haspopup="dialog" data-act="pick" data-arg="' + s.code + '">' +
           '<span class="spine__band spine__band--t" aria-hidden="true"></span><span class="spine__text" aria-hidden="true">' + esc(text) + '</span><span class="spine__band spine__band--b" aria-hidden="true"></span></button>';
       }
-      cols += '<div class="case__col"><div class="case__label"><span>' + ui.row + c + '</span><span class="num">' + filled + '/' + db.layout.places + '</span></div>' +
+      cols += '<div class="case__col' + (c === ui.col ? ' is-on' : '') + '"><div class="case__label"><span>' + ui.row + c + '</span><span class="num">' + filled + '/' + db.layout.places + '</span></div>' +
         '<div class="case__shelf">' + spines + '</div><div class="case__plank"></div></div>';
     }
-    var colMin = Math.max(150, db.layout.places * 16 + 12);
-    var note = q ? plural(hits, 'book') + ' in Row ' + ui.row + ' match “' + esc(ui.q.trim()) + '”' : 'Click any spine or gap to see the book. A dashed gap keeps the slot for a book that is out.';
-    return '<div style="display:flex;flex-direction:column;gap:14px">' +
-      '<div class="case-top"><div class="rowtabs" role="group" aria-label="Shelf row">' + rowTabs + '</div>' +
-        '<div class="legend" aria-hidden="true">' +
+    var legend = q
+      ? '<span class="case-note">' + plural(hits, 'book') + ' in Row ' + ui.row + ' match “' + esc(ui.q.trim()) + '”</span>'
+      : '<div class="legend" aria-hidden="true">' +
           '<span><i style="background:#284B7A"></i>On the shelf</span>' +
           '<span><i style="background:#3B2717;border:1.5px dashed #E9C46A"></i>Out · pending</span>' +
           '<span><i style="background:#5A2219;border:1.5px dashed #FF9B8F"></i>Out · overdue</span>' +
           '<span><i style="background:#3B2717;opacity:.55"></i>Empty slot</span>' +
-        '</div></div>' +
-      '<div class="case-scroll"><div class="case" style="min-width:' + (db.layout.cols * colMin + 28) + 'px">' +
-        '<div class="case__grid" style="grid-template-columns:repeat(' + db.layout.cols + ',minmax(0,1fr))">' + cols + '</div></div></div>' +
-      '<span class="muted" style="font-size:14px">' + note + '</span>' +
+        '</div>';
+    return '<div class="casewrap">' +
+      '<div class="case-top"><div class="rowtabs" role="group" aria-label="Shelf row">' + rowTabs + '</div>' +
+        '<div class="rowtabs coltabs" role="group" aria-label="Shelf column">' + colTabs + '</div>' + legend + '</div>' +
+      '<div class="case"><div class="case__grid" style="grid-template-columns:repeat(' + db.layout.cols + ',minmax(0,1fr))">' + cols + '</div></div>' +
     '</div>';
   }
 
   function viewOut(C, q) {
     var list = C.out.filter(function (s) { return matches(s, q); });
-    var cards = list.map(function (s) {
+    var P = pageSlice('out', list);
+    var cards = P.items.map(function (s) {
       var pct = loanPct(s.loan, C.today);
       return '<article class="card">' +
         '<div class="card__who"><span class="avatar" aria-hidden="true" style="background:' + s.book.cover + '">' + esc(initials(s.loan.student)) + '</span>' +
-          '<div class="who"><b>' + esc(s.loan.student) + '</b><span class="muted" style="font-size:14px">Class ' + esc(s.loan.cls) + '</span></div>' +
+          '<div class="who"><b>' + esc(s.loan.student) + '</b><span class="muted">Class ' + esc(s.loan.cls) + '</span></div>' +
           '<span class="slot num">' + s.code + '</span></div>' +
-        '<div class="card__book"><span class="serif">' + esc(s.book.title) + '</span><span class="muted" style="font-size:14px">' + esc(s.book.author) + '</span></div>' +
-        '<div style="display:flex;flex-direction:column;gap:6px">' +
+        '<div class="card__book"><span class="serif">' + esc(s.book.title) + '</span><span class="muted">' + esc(s.book.author) + '</span></div>' +
+        '<div class="card__due">' +
           '<div class="bar"><div style="width:' + pct + '%;background:' + (s.d < 0 ? '#C2412F' : '#D9A23A') + '"></div></div>' +
           '<div class="duerow num"><span class="muted">Due ' + short(s.loan.due) + '</span><span style="font-weight:700;color:' + (s.d < 0 ? 'var(--danger)' : 'var(--warn-text)') + '">' + dueNote(s.d) + '</span></div>' +
         '</div>' +
-        '<button type="button" class="btn btn--outline" data-act="return" data-arg="' + s.book.id + '">Mark returned to ' + s.code + '</button>' +
+        '<button type="button" class="btn btn--outline" data-act="return" data-arg="' + s.book.id + '" aria-label="Mark returned to ' + s.code + '"><span class="lg-only">Mark returned to ' + s.code + '</span><span class="sm-only">Returned</span></button>' +
       '</article>';
     }).join('');
     var nOver = C.out.filter(function (s) { return s.d < 0; }).length;
-    return '<div style="display:flex;flex-direction:column;gap:14px">' +
-      '<span class="muted num" style="font-size:14px">' + plural(C.out.length, 'book') + ' out · ' + nOver + ' overdue · sorted by most urgent' + (q ? ' · ' + list.length + ' match' : '') + '</span>' +
-      (list.length ? '<div class="cards">' + cards + '</div>' : '<p class="muted" style="margin:0">' + (q ? 'No books out match your search.' : 'No books are out right now.') + '</p>') +
+    return '<div class="listwrap">' +
+      '<div class="listhead"><span class="muted num">' + plural(C.out.length, 'book') + ' out · ' + nOver + ' overdue<span class="lg-only"> · most urgent first</span>' + (q ? ' · ' + list.length + ' match' : '') + '</span>' + pager('out', P.page, P.pages) + '</div>' +
+      (list.length ? '<div class="cards" id="fit-out">' + cards + '</div>' : '<p class="muted" style="margin:0">' + (q ? 'No books out match your search.' : 'No books are out right now.') + '</p>') +
     '</div>';
   }
 
@@ -356,61 +396,65 @@
   }
   function viewHistory(C, q) {
     var all = sortedEvents(q);
-    var list = all.slice(0, ui.historyLimit);
-    if (!list.length) return '<p class="muted" style="margin:0">' + (q ? 'Nothing in the history matches your search.' : 'Nothing has happened yet. Lending and returns will show here.') + '</p>';
-    var rows = list.map(function (e) {
+    if (!all.length) return '<p class="muted" style="margin:0">' + (q ? 'Nothing in the history matches your search.' : 'Nothing has happened yet. Lending and returns will show here.') + '</p>';
+    var P = pageSlice('history', all);
+    var rows = P.items.map(function (e) {
       var L = EVENT_LOOK[e.type] || EVENT_LOOK.edited;
       var who = e.student ? esc(e.student) + ' · ' + esc(e.cls) + ' · by ' + esc(e.by) : 'by ' + esc(e.by);
       var where = e.type === 'moved' && e.from ? 'from <span class="num" style="font-weight:600">' + esc(e.from) + '</span> to' : L.prep;
       return '<div class="ev"><div class="ev__rail"><i></i><span class="ev__dot" aria-hidden="true" style="background:' + L.bg + ';color:' + L.fg + '">' + L.glyph + '</span><i></i></div>' +
-        '<div class="ev__body"><div style="display:flex;flex-direction:column;min-width:0">' +
-          '<span><strong>' + L.verb + '</strong> <span class="serif">' + esc(e.title) + '</span> <span class="muted">' + where + '</span> <span class="num" style="font-weight:600">' + esc(e.slot) + '</span></span>' +
-          '<span class="muted" style="font-size:14px">' + who + '</span></div>' +
-        '<span class="muted num" style="font-size:14px">' + whenText(e.at, C.today) + '</span></div></div>';
+        '<div class="ev__body"><div class="ev__main">' +
+          '<span class="ev__what"><strong>' + L.verb + '</strong> <span class="serif">' + esc(e.title) + '</span> <span class="muted">' + where + '</span> <span class="num" style="font-weight:600">' + esc(e.slot) + '</span></span>' +
+          '<span class="muted ev__who">' + who + '<span class="sm-only"> · ' + whenText(e.at, C.today) + '</span></span></div>' +
+        '<span class="muted num ev__when">' + whenText(e.at, C.today) + '</span></div></div>';
     }).join('');
-    return '<div class="timeline">' + rows + '</div>' +
-      (all.length > list.length ? '<div class="more"><button type="button" class="btn" data-act="more-history">Show ' + Math.min(40, all.length - list.length) + ' more</button></div>' : '');
+    return '<div class="listwrap">' +
+      '<div class="listhead"><span class="muted num">' + plural(all.length, 'entry').replace('entrys', 'entries') + (q ? ' match' : '<span class="lg-only">, newest first</span>') + '</span>' + pager('history', P.page, P.pages) + '</div>' +
+      '<div class="timeline" id="fit-history">' + rows + '</div>' +
+    '</div>';
   }
 
+  /* Returns the two halves of the slot popup: the book on the left, what you can do on the right. */
   function viewPanel(C, user) {
     var s = C.slots[ui.sel];
     var isAdmin = user.role === 'Admin';
-    var h = '';
+    var L = '', R = '';
     if (s.book) {
-      h += '<div class="cover" style="background:' + s.book.cover + '"><span class="slot num">' + s.code + '</span>' +
+      L += '<div class="cover" style="background:' + s.book.cover + '"><span class="slot num">' + s.code + '</span>' +
         '<div class="cover__t"><span class="serif">' + esc(s.book.title) + '</span><span>' + esc(s.book.author) + '</span></div></div>';
     } else {
-      h += '<div class="empty-slot"><span class="serif num">' + s.code + '</span><span>This slot is empty</span></div>';
+      L += '<div class="empty-slot"><span class="serif num">' + s.code + '</span><span>This slot is empty</span></div>';
     }
     var pillText = { available: 'On the shelf', pending: 'Pending', overdue: 'Overdue', empty: 'Empty' }[s.status];
-    h += '<div class="panel__pos"><span>Row ' + s.row + ' · Column ' + s.col + ' · Place ' + s.place + '</span><span class="pill pill--' + s.status + '">' + pillText + '</span></div>';
+    L += '<div class="panel__pos"><span>Row ' + s.row + ' · Column ' + s.col + ' · Place ' + s.place + '</span><span class="pill pill--' + s.status + '">' + pillText + '</span></div>';
     if (s.book) {
-      h += '<dl class="facts"><div><dt>Rate</dt><dd class="num">' + inr(s.book.rate) + '</dd></div><div><dt>Purchased</dt><dd class="num">' + fmt(s.book.bought) + '</dd></div></dl>';
+      L += '<dl class="facts"><div><dt>Rate</dt><dd class="num">' + inr(s.book.rate) + '</dd></div><div><dt>Purchased</dt><dd class="num">' + fmt(s.book.bought) + '</dd></div></dl>';
     }
     if (s.loan) {
       var pct = loanPct(s.loan, C.today);
-      h += '<div style="display:flex;flex-direction:column;gap:12px"><div class="loan loan--' + s.status + '">' +
+      R += '<div class="loan loan--' + s.status + '">' +
         '<div style="display:flex;align-items:center;gap:10px"><span class="avatar" aria-hidden="true">' + esc(initials(s.loan.student)) + '</span>' +
           '<div style="display:flex;flex-direction:column"><span style="font-weight:700">' + esc(s.loan.student) + '</span><span style="font-size:14px">Class ' + esc(s.loan.cls) + '</span></div></div>' +
         '<div class="bar"><div style="width:' + pct + '%;background:' + (s.d < 0 ? '#C2412F' : '#D9A23A') + '"></div></div>' +
         '<div class="loan__dates num"><span>Issued ' + short(s.loan.issued) + '</span><span style="font-weight:700">Due ' + short(s.loan.due) + '</span></div>' +
         '<span style="font-weight:700">' + dueNote(s.d) + '</span></div>' +
-        '<button type="button" class="btn btn--primary btn--lg" data-act="return" data-arg="' + s.book.id + '">Mark returned to ' + s.code + '</button></div>';
+        '<button type="button" class="btn btn--primary btn--lg" data-act="return" data-arg="' + s.book.id + '">Mark returned to ' + s.code + '</button>';
     }
     if (s.status === 'available') {
       if (!ui.lend.due) ui.lend.due = S.addDays(C.today, S.db.settings.loanDays);
-      h += lendFields('panel', s.book.id);
+      R += lendFields('panel', s.book.id);
     }
+    if (s.status === 'empty' && !isAdmin) R += '<p class="muted" style="margin:0">Nothing is kept here yet.</p>';
     if (isAdmin) {
-      h += '<div class="panel__admin">' + (s.book
+      R += '<div class="panel__admin">' + (s.book
         ? '<button type="button" class="btn" data-act="edit-book" data-arg="' + s.book.id + '">Edit details</button>' +
           '<button type="button" class="btn" data-act="move-book" data-arg="' + s.book.id + '">Move slot</button>' +
           (s.loan ? '' : '<button type="button" class="btn btn--danger" data-act="remove-book" data-arg="' + s.book.id + '">Remove</button>')
         : '<button type="button" class="btn btn--primary" data-act="add-book" data-arg="' + s.code + '">' + ICON.plus + 'Add a book here</button>') + '</div>';
     } else {
-      h += '<p class="panel__note">You are signed in as Librarian, so you can lend and take back books. Book details and shelves are changed by the Admin.</p>';
+      R += '<p class="panel__note">Signed in as Librarian: you can lend and take back books. Book details and shelves are changed by the Admin.</p>';
     }
-    return h;
+    return { left: L, right: R };
   }
 
   function classOptions(selected) {
@@ -430,82 +474,67 @@
     '</form>';
   }
 
-  /* ---------- Settings ---------- */
+  /* ---------- Settings (one section at a time) ---------- */
   function viewSettings(user) {
     var db = S.db, isAdmin = user.role === 'Admin';
-    var sections = [];
-    var toc = [];
-    function box(id, title, html, extraClass) {
-      toc.push('<a href="#/settings" data-act="jump" data-arg="' + id + '">' + title + '</a>');
-      sections.push('<section class="box' + (extraClass ? ' ' + extraClass : '') + '" id="' + id + '" aria-labelledby="' + id + '-h"><h2 class="serif" id="' + id + '-h">' + title + '</h2>' + html + '</section>');
-    }
+    var list = isAdmin ? [['school', 'School'], ['lending', 'Lending'], ['shelves', 'Shelves'], ['users', 'Users'], ['password', 'Your password'], ['data', 'Data']] : [['password', 'Your password']];
+    if (!list.some(function (x) { return x[0] === ui.stab; })) ui.stab = list[0][0];
+    var title = list.filter(function (x) { return x[0] === ui.stab; })[0][1];
+    var html = '';
+    var opt = function (from, to, sel, fmtFn) { var o = ''; for (var i = from; i <= to; i++) o += '<option value="' + i + '"' + (i === sel ? ' selected' : '') + '>' + (fmtFn ? fmtFn(i) : i) + '</option>'; return o; };
 
-    if (isAdmin) {
-      box('s-school', 'School',
-        '<form data-form="school" novalidate>' +
-          '<label class="field">Name in Tamil<input name="nameTa" lang="ta" value="' + esc(db.school.nameTa) + '"></label>' +
-          '<label class="field">Name in English<input name="nameEn" value="' + esc(db.school.nameEn) + '" required></label>' +
-          '<label class="field">Small heading<input name="subtitle" value="' + esc(db.school.subtitle) + '"><span class="hint">Shown above the school name, for example “School Library”.</span></label>' +
+    if (ui.stab === 'school') {
+      html = '<form data-form="school" novalidate>' +
+          '<div class="grid2 grid2--stack"><label class="field">Name in Tamil<input name="nameTa" lang="ta" value="' + esc(db.school.nameTa) + '"></label>' +
+          '<label class="field">Name in English<input name="nameEn" value="' + esc(db.school.nameEn) + '" required></label></div>' +
+          '<label class="field">Small heading<input name="subtitle" value="' + esc(db.school.subtitle) + '"><span class="hint">Shown next to the date, for example “School Library”.</span></label>' +
           '<div class="row-actions"><button type="submit" class="btn btn--primary">Save school details</button></div>' +
         '</form>' +
-        '<div class="field" style="gap:10px">School photo' +
-          '<div class="photo-prev" ' + (db.school.photo ? 'style="background-image:url(\'' + db.school.photo + '\');border:0" role="img" aria-label="Current school photo"' : '') + '>' + (db.school.photo ? '' : '<span style="font-weight:400">No photo yet</span>') + '</div>' +
-          '<span class="hint">Shown on the sign-in screen and at the top of the library. A wide photo works best; it is resized to save space.</span>' +
-          '<div class="row-actions"><label class="btn">' + (db.school.photo ? 'Change photo' : 'Upload photo') + '<input type="file" accept="image/*" data-file="photo" class="sr-only"></label>' +
-          (db.school.photo ? '<button type="button" class="btn btn--danger" data-act="photo-remove">Remove photo</button>' : '') + '</div>' +
-        '</div>');
-
-      box('s-lending', 'Lending',
-        '<form data-form="lending" novalidate>' +
+        '<div class="photo-row">' +
+          '<div class="photo-prev" ' + (db.school.photo ? 'style="background-image:url(\'' + db.school.photo + '\');border:0" role="img" aria-label="Current school photo"' : '') + '>' + (db.school.photo ? '' : '<span>No photo</span>') + '</div>' +
+          '<div class="photo-row__txt"><strong>School photo</strong><span class="hint">Shown on the sign-in screen and in the header.</span>' +
+            '<div class="row-actions"><label class="btn">' + (db.school.photo ? 'Change photo' : 'Upload photo') + '<input type="file" accept="image/*" data-file="photo" class="sr-only"></label>' +
+            (db.school.photo ? '<button type="button" class="btn btn--danger" data-act="photo-remove">Remove</button>' : '') + '</div></div>' +
+        '</div>';
+    } else if (ui.stab === 'lending') {
+      html = '<form data-form="lending" novalidate>' +
           '<label class="field" style="max-width:320px">Days a book can be kept<input name="loanDays" type="number" min="1" max="90" value="' + db.settings.loanDays + '"><span class="hint">Sets the due date offered when lending. You can still change it for each loan.</span></label>' +
           '<div class="row-actions"><button type="submit" class="btn btn--primary">Save</button></div>' +
-        '</form>');
-
-      var opt = function (from, to, sel, fmtFn) { var o = ''; for (var i = from; i <= to; i++) o += '<option value="' + i + '"' + (i === sel ? ' selected' : '') + '>' + (fmtFn ? fmtFn(i) : i) + '</option>'; return o; };
-      box('s-shelves', 'Shelves',
-        '<p>The bookcase has ' + db.layout.rows + ' rows (' + S.rows().join(', ') + '), each with ' + db.layout.cols + ' columns of ' + db.layout.places + ' places — ' + (db.layout.rows * db.layout.cols * db.layout.places) + ' slots in all. A slot code like <strong class="num">B3-07</strong> means Row B, Column 3, Place 7.</p>' +
-        '<form data-form="layout" novalidate><div class="grid2 grid2--stack" style="grid-template-columns:repeat(3,minmax(0,1fr))">' +
+        '</form>';
+    } else if (ui.stab === 'shelves') {
+      html = '<p>The bookcase has ' + db.layout.rows + ' rows (' + S.rows().join(', ') + '), each with ' + db.layout.cols + ' columns of ' + db.layout.places + ' places: ' + (db.layout.rows * db.layout.cols * db.layout.places) + ' slots. A slot code like <strong class="num">B3-07</strong> means Row B, Column 3, Place 7.</p>' +
+        '<form data-form="layout" novalidate><div class="grid3">' +
           '<label class="field">Rows<select name="rows">' + opt(1, 10, db.layout.rows, function (i) { return i + ' (A–' + 'ABCDEFGHIJ'[i - 1] + ')'; }) + '</select></label>' +
-          '<label class="field">Columns per row<select name="cols">' + opt(1, 10, db.layout.cols) + '</select></label>' +
-          '<label class="field">Places per column<select name="places">' + opt(1, 20, db.layout.places) + '</select></label>' +
-        '</div><span class="hint" style="font-size:13px;color:var(--muted)">You can only make the bookcase smaller if the slots you remove are empty.</span>' +
-        '<div class="row-actions"><button type="submit" class="btn btn--primary">Save shelves</button></div></form>');
-
+          '<label class="field">Columns<select name="cols">' + opt(1, 10, db.layout.cols) + '</select></label>' +
+          '<label class="field">Places<select name="places">' + opt(1, 20, db.layout.places) + '</select></label>' +
+        '</div><span class="hint">You can only make the bookcase smaller if the slots you remove are empty.</span>' +
+        '<div class="row-actions"><button type="submit" class="btn btn--primary">Save shelves</button></div></form>';
+    } else if (ui.stab === 'users') {
       var userRows = db.users.map(function (u) {
-        var me = u.id === user.id;
-        return '<tr><td><strong>' + esc(u.username) + '</strong>' + (me ? ' <span class="muted">(you)</span>' : '') + '<br><span class="muted">' + esc(u.name) + '</span></td>' +
-          '<td><label class="sr-only" for="role-' + u.id + '">Role for ' + esc(u.username) + '</label><select id="role-' + u.id + '" data-change="role" data-arg="' + u.id + '" style="height:36px;border-radius:10px;border:1px solid var(--line);background:var(--surface);color:var(--ink);padding:0 8px">' +
+        var mine = u.id === user.id;
+        return '<tr><td><strong>' + esc(u.username) + '</strong>' + (mine ? ' <span class="muted">(you)</span>' : '') + '<br><span class="muted">' + esc(u.name) + '</span></td>' +
+          '<td><label class="sr-only" for="role-' + u.id + '">Role for ' + esc(u.username) + '</label><select id="role-' + u.id + '" class="mini-select" data-change="role" data-arg="' + u.id + '">' +
             ['Admin', 'Librarian'].map(function (r) { return '<option' + (u.role === r ? ' selected' : '') + '>' + r + '</option>'; }).join('') + '</select></td>' +
-          '<td>' + (u.mustChange ? '<span class="pill pill--pending">Starting password</span>' : '<span class="pill pill--available">Set</span>') + '</td>' +
-          '<td><div class="row-actions">' + (me ? '' : '<button type="button" class="btn" data-act="reset-pw" data-arg="' + u.id + '">Reset password</button><button type="button" class="btn btn--danger" data-act="remove-user" data-arg="' + u.id + '">Remove</button>') + '</div></td></tr>';
+          '<td class="hide-sm">' + (u.mustChange ? '<span class="pill pill--pending">Starting password</span>' : '<span class="pill pill--available">Set</span>') + '</td>' +
+          '<td><div class="row-actions">' + (mine ? '' : '<button type="button" class="btn" data-act="reset-pw" data-arg="' + u.id + '">Reset password</button><button type="button" class="btn btn--danger" data-act="remove-user" data-arg="' + u.id + '">Remove</button>') + '</div></td></tr>';
       }).join('');
-      box('s-users', 'Users',
-        '<p>Admins can change books, shelves and settings. Librarians can lend and take back books.</p>' +
-        '<div class="table-wrap"><table><thead><tr><th>User</th><th>Role</th><th>Password</th><th><span class="sr-only">Actions</span></th></tr></thead><tbody>' + userRows + '</tbody></table></div>' +
-        '<form data-form="add-user" novalidate><h3 style="margin:8px 0 0;font-size:16px">Add a user</h3>' +
-          '<div class="grid2 grid2--stack"><label class="field">Username<input name="username" autocapitalize="none" spellcheck="false" placeholder="e.g. priya" required></label>' +
-          '<label class="field">Full name<input name="name" placeholder="e.g. R. Priya"></label></div>' +
-          '<div class="grid2 grid2--stack"><label class="field">Role<select name="role"><option>Librarian</option><option>Admin</option></select></label>' +
-          '<label class="field">Starting password<input name="password" type="text" autocomplete="off" placeholder="At least 6 characters" required></label></div>' +
-          '<div class="row-actions"><button type="submit" class="btn btn--primary">' + ICON.plus + 'Add user</button></div></form>');
-    }
-
-    box('s-password', 'Your password',
-      '<form data-form="password" novalidate>' +
-        '<input type="text" name="username" value="' + esc(user.username) + '" autocomplete="username" hidden>' +
-        '<label class="field" style="max-width:420px">Current password<input name="current" type="password" autocomplete="current-password" required></label>' +
-        '<div class="grid2 grid2--stack" style="max-width:640px"><label class="field">New password<input name="next" type="password" autocomplete="new-password" required><span class="hint">At least 6 characters.</span></label>' +
-        '<label class="field">New password again<input name="again" type="password" autocomplete="new-password" required></label></div>' +
-        '<div class="row-actions"><button type="submit" class="btn btn--primary">Change password</button></div>' +
-      '</form>');
-
-    if (isAdmin) {
-      box('s-data', 'Data',
-        (S.mode === 'cloud'
-          ? '<div class="callout callout--info">Books, loans and history are saved <strong>online in Supabase</strong>. Every computer and phone that signs in sees the same library, and changes show up on the others within a few seconds. Download a backup now and then as a spare copy.</div>' +
+      html = '<div class="box__head"><p>Admins change books, shelves and settings. Librarians lend and take back books.</p>' +
+          '<button type="button" class="btn btn--primary" data-act="add-user">' + ICON.plus + 'Add user</button></div>' +
+        '<div class="table-wrap"><table><thead><tr><th>User</th><th>Role</th><th class="hide-sm">Password</th><th><span class="sr-only">Actions</span></th></tr></thead><tbody>' + userRows + '</tbody></table></div>';
+    } else if (ui.stab === 'password') {
+      html = '<form data-form="password" novalidate>' +
+          '<input type="text" name="username" value="' + esc(user.username) + '" autocomplete="username" hidden>' +
+          '<label class="field" style="max-width:420px">Current password<input name="current" type="password" autocomplete="current-password" required></label>' +
+          '<div class="grid2 grid2--stack" style="max-width:640px"><label class="field">New password<input name="next" type="password" autocomplete="new-password" required><span class="hint">At least 6 characters.</span></label>' +
+          '<label class="field">New password again<input name="again" type="password" autocomplete="new-password" required></label></div>' +
+          '<div class="row-actions"><button type="submit" class="btn btn--primary">Change password</button></div>' +
+        '</form>';
+    } else if (ui.stab === 'data') {
+      html = (S.mode === 'cloud'
+          ? '<div class="callout callout--info">Books, loans and history are saved <strong>online in Supabase</strong>. Every computer and phone that signs in sees the same library. Download a backup now and then as a spare copy.</div>' +
             (S.hasLocalLibrary() ? '<div class="callout">This browser still has a library saved from before the online version. <button type="button" class="btn" data-act="import-local" style="margin-left:8px">Copy it to the online library</button></div>' : '')
-          : '<div class="callout callout--info">Books, loans and history are saved in <strong>this browser on this computer</strong>. Download a backup regularly, and use it to move the library to another computer or browser.</div>') +
-        (db.demo ? '<div class="callout">The library is showing sample books and loans. Choose <strong>Start fresh</strong> to clear them before entering your own.</div>' : '') +
+          : '<div class="callout callout--info">Books, loans and history are saved in <strong>this browser on this computer</strong>. Download a backup regularly.</div>') +
+        (db.demo ? '<div class="callout">The library is showing sample books. Choose <strong>Start fresh</strong> to clear them before entering your own.</div>' : '') +
         '<div class="row-actions">' +
           '<button type="button" class="btn btn--primary" data-act="backup">' + ICON.download + 'Download backup</button>' +
           '<label class="btn">Restore from backup<input type="file" accept="application/json,.json" data-file="restore" class="sr-only"></label>' +
@@ -514,13 +543,18 @@
           '<button type="button" class="btn btn--danger" data-act="start-fresh">Start fresh</button>' +
           '<button type="button" class="btn" data-act="load-demo">Load sample data</button>' +
         '</div>' +
-        '<p class="muted" style="margin:0;font-size:14px">Start fresh removes every book, loan and history entry but keeps users, school details and shelves.</p>', 'danger-zone');
+        '<p class="hint lg-only">Start fresh removes every book, loan and history entry but keeps users, school details and shelves.</p>';
     }
 
-    return '<div class="app">' + header(user, false) +
+    var nav = list.map(function (x) {
+      return '<button type="button" class="toc__btn" aria-pressed="' + (x[0] === ui.stab) + '" data-act="stab" data-arg="' + x[0] + '">' + x[1] + '</button>';
+    }).join('');
+
+    return '<div class="app">' + header(user, isAdmin ? 'Admin settings' : 'Your account', true) +
       '<main class="main main--flat wrap"><div class="settings">' +
-        '<nav class="toc" aria-label="Settings sections">' + toc.join('') + '<a href="#/">← Back to library</a></nav>' +
-        '<div class="sections">' + sections.join('') + '</div>' +
+        '<nav class="toc" aria-label="Settings sections">' + nav + '<a class="toc__btn" href="#/">← Library</a></nav>' +
+        (list.length > 1 ? '<label class="toc-sel"><span class="sr-only">Settings section</span><select data-change="stab">' + list.map(function (x) { return '<option value="' + x[0] + '"' + (x[0] === ui.stab ? ' selected' : '') + '>' + x[1] + '</option>'; }).join('') + '</select></label>' : '') +
+        '<section class="box" aria-labelledby="s-h"><h2 class="serif" id="s-h">' + title + '</h2>' + html + '</section>' +
       '</div></main>' + footer() + '</div>';
   }
 
@@ -530,7 +564,7 @@
   function slotDialogHTML(C, user) {
     return '<div class="slotdlg__top"><h2 class="eyebrow muted" id="slot-dlg-title">Slot ' + esc(ui.sel) + '</h2>' +
       '<button type="button" class="iconbtn" data-act="close-slot" aria-label="Close">' + CLOSE_ICON + '</button></div>' +
-      '<div class="panel panel--dlg">' + viewPanel(C, user) + '</div>';
+      (function () { var P = viewPanel(C, user); return '<div class="slotgrid"><div class="slotgrid__l">' + P.left + '</div><div class="slotgrid__r">' + P.right + '</div></div>'; })();
   }
   function closeSlotQuiet() {
     ui.popup = false;
@@ -702,6 +736,22 @@
     signout: function () { closeSlotQuiet(); S.signOut(); ui.sel = null; ui.q = ''; ui.tab = 'case'; location.hash = '#/'; render(); },
     tab: function (id) { ui.tab = id; render(); },
     row: function (r) { ui.row = r; ui.sel = null; render(); },
+    col: function (c) { ui.col = parseInt(c, 10) || 1; render(); },
+    page: function (arg) { var p = arg.split(':'); ui.page[p[0]] = (ui.page[p[0]] || 0) + parseInt(p[1], 10); render(); },
+    stab: function (id) { ui.stab = id; render(); var h = document.getElementById('s-h'); if (h) { h.setAttribute('tabindex', '-1'); h.focus({ preventScroll: true }); } },
+    'hide-notice': function () { ui.hideNotice = true; render(); },
+    'add-user': function () {
+      modal('<h2 class="serif" id="modal-title">Add a user</h2>' +
+        '<div class="grid2"><label class="field">Username<input name="username" autocapitalize="none" spellcheck="false" placeholder="e.g. priya" required></label>' +
+        '<label class="field">Full name<input name="name" placeholder="e.g. R. Priya"></label></div>' +
+        '<div class="grid2"><label class="field">Role<select name="role"><option>Librarian</option><option>Admin</option></select></label>' +
+        '<label class="field">Starting password<input name="password" type="text" autocomplete="off" placeholder="At least 6 characters" required></label></div>' +
+        '<p class="hint" style="margin:0">Give them this password. They will be asked to change it after signing in.</p>',
+        function (d) {
+          if (!d.password || d.password.length < 6) return 'Use a starting password of at least 6 characters.';
+          return S.addUser(d.username, (d.name || '').trim(), d.role, d.password).then(function (u) { toast('Added ' + u.username + '. Give them their starting password.'); });
+        }, { ok: 'Add user' });
+    },
     pick: function (code) {
       if (ui.sel !== code) { ui.lend.student = ''; }
       ui.sel = code; ui.lendErr = ''; ui.popup = true; render();
@@ -711,7 +761,6 @@
       if (attempt(function () { S.returnBook(bookId, byName()); })) { ui.sel = b.slot; closeSlotQuiet(); render(); toast(b.title + ' is back in ' + b.slot); }
     },
     'close-slot': function () { if (slotDlg) slotDlg.close(); },
-    'more-history': function () { ui.historyLimit += 40; render(); },
     export: exportCSV,
     'open-lend': function () { closeSlotQuiet(); render(); openLendDialog(); },
     'take-return': function () {
@@ -758,7 +807,6 @@
         S.removeBook(id, byName()); toast('Removed ' + book.title);
       });
     },
-    jump: function (id) { var el = document.getElementById(id); if (el) { el.scrollIntoView({ behavior: 'smooth', block: 'start' }); var h = el.querySelector('h2'); if (h) { h.setAttribute('tabindex', '-1'); h.focus({ preventScroll: true }); } } },
     'photo-remove': function () { attempt(function () { S.updateSchool({ photo: null }); }); render(); toast('Photo removed'); },
     'reset-pw': function (uid) {
       var u = S.db.users.find(function (x) { return x.id === uid; });
@@ -853,12 +901,6 @@
       }
       ui.sel = null; render(); toast('Shelves saved');
     },
-    'add-user': function (form) {
-      var d = Object.fromEntries(new FormData(form).entries());
-      if (!d.password || d.password.length < 6) { toast('Use a starting password of at least 6 characters.', true); return; }
-      S.addUser(d.username, (d.name || '').trim(), d.role, d.password).then(function (u) { render(); toast('Added ' + u.username + '. Give them their starting password.'); })
-        .catch(function (e) { toast(e.message, true); });
-    },
     password: function (form) {
       var d = Object.fromEntries(new FormData(form).entries());
       var u = me();
@@ -889,7 +931,7 @@
   });
   document.addEventListener('input', function (ev) {
     var t = ev.target;
-    if (t.getAttribute('data-input') === 'q') { ui.q = t.value; ui.historyLimit = 40; render(); return; }
+    if (t.getAttribute('data-input') === 'q') { ui.q = t.value; ui.page.out = 0; ui.page.history = 0; render(); return; }
     var bind = t.getAttribute('data-bind');
     if (bind) { ui.lend[bind] = t.value; if (bind === 'student' && ui.lendErr && t.value.trim()) { ui.lendErr = ''; } }
   });
@@ -897,6 +939,7 @@
     var t = ev.target;
     var bind = t.getAttribute('data-bind');
     if (bind) { ui.lend[bind] = t.value; return; }
+    if (t.getAttribute('data-change') === 'stab') { ui.stab = t.value; render(); return; }
     if (t.getAttribute('data-change') === 'role') {
       if (!attempt(function () { S.setRole(t.getAttribute('data-arg'), t.value); })) { render(); return; }
       var u = me();
