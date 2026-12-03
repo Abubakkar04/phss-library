@@ -145,7 +145,7 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 .stat--danger .stat__value { color: var(--danger); }
 
 .tools { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; padding-bottom: 4px; border-bottom: 1px solid var(--line); }
-.tabs { display: flex; gap: 4px; overflow-x: auto; }
+.tabs { display: flex; flex-wrap: wrap; gap: 4px; }
 .tab {
   height: 48px; padding: 0 14px; border: 0; border-bottom: 3px solid transparent; background: transparent; color: var(--muted);
   font-size: 16px; font-weight: 600; display: inline-flex; align-items: center; gap: 8px; margin-bottom: -5px; white-space: nowrap;
@@ -361,3 +361,7 @@ dialog.modal--slot { width: min(420px, calc(100vw - 32px)); max-height: calc(100
 .panel--dlg { border: 0; border-radius: 0; padding: 8px 20px 20px; flex: none; background: transparent; }
 .modal--slot form { padding: 0; }
 .booting { min-height: 100vh; margin: 0; display: flex; align-items: center; justify-content: center; background: #13213F; color: #AFBBD3; font-weight: 600; letter-spacing: .04em; }
+
+/* No visible scrollbars anywhere; scrolling with wheel, touchpad or touch still works. */
+html, body, * { scrollbar-width: none; -ms-overflow-style: none; }
+html::-webkit-scrollbar, body::-webkit-scrollbar, *::-webkit-scrollbar { display: none; width: 0; height: 0; }

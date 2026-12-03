@@ -338,12 +338,12 @@
   }
 
   var EVENT_LOOK = {
-    lent: { verb: 'Lent', prep: 'from', glyph: '↗', bg: '#FBEAC4', fg: '#6E4A00' },
-    returned: { verb: 'Returned', prep: 'to', glyph: '↙', bg: '#E2EDE6', fg: '#1E4634' },
-    added: { verb: 'Added', prep: 'to', glyph: '+', bg: '#E4E9F3', fg: '#1E3A6E' },
-    edited: { verb: 'Edited', prep: 'at', glyph: '•', bg: '#ECE8DF', fg: '#3E4A5C' },
-    moved: { verb: 'Moved', prep: 'to', glyph: '⇄', bg: '#E4E9F3', fg: '#1E3A6E' },
-    removed: { verb: 'Removed', prep: 'from', glyph: '×', bg: '#F8DCD7', fg: '#8C2318' }
+    lent: { verb: 'Lent', prep: 'from', glyph: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 17L17 7M9 7h8v8"/></svg>', bg: '#FBEAC4', fg: '#6E4A00' },
+    returned: { verb: 'Returned', prep: 'to', glyph: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17 7L7 17M15 17H7V9"/></svg>', bg: '#E2EDE6', fg: '#1E4634' },
+    added: { verb: 'Added', prep: 'to', glyph: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>', bg: '#E4E9F3', fg: '#1E3A6E' },
+    edited: { verb: 'Edited', prep: 'at', glyph: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16z"/></svg>', bg: '#ECE8DF', fg: '#3E4A5C' },
+    moved: { verb: 'Moved', prep: 'to', glyph: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8h14l-3-3M20 16H6l3 3"/></svg>', bg: '#E4E9F3', fg: '#1E3A6E' },
+    removed: { verb: 'Removed', prep: 'from', glyph: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>', bg: '#F8DCD7', fg: '#8C2318' }
   };
   function sortedEvents(q) {
     return S.db.events.slice().sort(function (a, b) { return a.at < b.at ? 1 : (a.at > b.at ? -1 : 0); }).filter(function (e) {
