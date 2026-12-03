@@ -8,7 +8,7 @@ window.Store = (function () {
   var SESSION_KEY = 'phss-session';
   var THEME_KEY = 'phss-theme';
   var COVERS = ['#7A2E2E', '#2F5D50', '#284B7A', '#8A5A12', '#5B3A6E', '#8B3F1F', '#3E4A5C', '#6E5230', '#1B5E66', '#86304A'];
-  var ROW_LETTERS = 'ABCDEFGHIJ';
+  var ROW_LETTERS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
 
   var db = null;
 
@@ -269,7 +269,7 @@ window.Store = (function () {
     return out;
   }
   function parseSlot(code) {
-    var m = /^([A-J])(\d+)-(\d+)$/.exec(code || '');
+    var m = /^([A-Z])(\d+)-(\d+)$/.exec(code || '');
     return m ? { row: m[1], col: parseInt(m[2], 10), place: parseInt(m[3], 10) } : null;
   }
   function bookAt(code) { return db.books.find(function (b) { return b.slot === code; }) || null; }

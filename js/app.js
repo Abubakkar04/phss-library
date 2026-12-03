@@ -292,6 +292,8 @@
     for (var cc = 1; cc <= db.layout.cols; cc++) {
       colTabs += '<button type="button" class="rowtab coltab" aria-pressed="' + (ui.col === cc) + '" aria-label="Column ' + cc + '" data-act="col" data-arg="' + cc + '">Col ' + cc + '</button>';
     }
+    // Each column is wide enough for its books; a row's columns wrap onto more lines when they don't all fit.
+    var colW = Math.max(200, db.layout.places * 20 + 12);
     var shelves = rows.map(function (row) {
       var cols = '';
       for (var c = 1; c <= db.layout.cols; c++) {
@@ -317,7 +319,7 @@
       }
       return '<section class="case__row" aria-label="Row ' + row + '">' +
         '<div class="case__rowhead"><span>Row ' + row + '</span><span class="num">' + C.rowCount[row] + '/' + (db.layout.cols * db.layout.places) + '</span></div>' +
-        '<div class="case__grid" style="grid-template-columns:repeat(' + db.layout.cols + ',minmax(0,1fr))">' + cols + '</div></section>';
+        '<div class="case__grid" style="grid-template-columns:repeat(auto-fill,minmax(min(100%,' + colW + 'px),1fr))">' + cols + '</div></section>';
     }).join('');
     var legend = q
       ? '<span class="case-note">' + plural(hits, 'book') + ' match “' + esc(ui.q.trim()) + '”</span>'
@@ -482,9 +484,9 @@
     } else if (ui.stab === 'shelves') {
       html = '<p>The bookcase has ' + db.layout.rows + ' rows (' + S.rows().join(', ') + '), each with ' + db.layout.cols + ' columns of ' + db.layout.places + ' places: ' + (db.layout.rows * db.layout.cols * db.layout.places) + ' slots. A slot code like <strong class="num">B3-07</strong> means Row B, Column 3, Place 7.</p>' +
         '<form data-form="layout" novalidate><div class="grid3">' +
-          '<label class="field">Rows<select name="rows">' + opt(1, 10, db.layout.rows, function (i) { return i + ' (A–' + 'ABCDEFGHIJ'[i - 1] + ')'; }) + '</select></label>' +
-          '<label class="field">Columns<select name="cols">' + opt(1, 10, db.layout.cols) + '</select></label>' +
-          '<label class="field">Places<select name="places">' + opt(1, 20, db.layout.places) + '</select></label>' +
+          '<label class="field">Rows<select name="rows">' + opt(1, 26, db.layout.rows, function (i) { return i + ' (A–' + String.fromCharCode(64 + i) + ')'; }) + '</select></label>' +
+          '<label class="field">Columns<select name="cols">' + opt(1, 20, db.layout.cols) + '</select></label>' +
+          '<label class="field">Places<select name="places">' + opt(1, 30, db.layout.places) + '</select></label>' +
         '</div><span class="hint">You can only make the bookcase smaller if the slots you remove are empty.</span>' +
         '<div class="row-actions"><button type="submit" class="btn btn--primary">Save shelves</button></div></form>';
     } else if (ui.stab === 'users') {
@@ -905,9 +907,11 @@
     var fn = forms[form.getAttribute('data-form')];
     if (fn) fn(form);
   });
+  var searchTimer;
   document.addEventListener('input', function (ev) {
     var t = ev.target;
-    if (t.getAttribute('data-input') === 'q') { ui.q = t.value; listScroll = {}; render(); return; }
+    // Wait for a short pause in typing so a big bookcase isn't rebuilt on every key.
+    if (t.getAttribute('data-input') === 'q') { ui.q = t.value; listScroll = {}; clearTimeout(searchTimer); searchTimer = setTimeout(render, 150); return; }
     var bind = t.getAttribute('data-bind');
     if (bind) { ui.lend[bind] = t.value; if (bind === 'student' && ui.lendErr && t.value.trim()) { ui.lendErr = ''; } }
   });

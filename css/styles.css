@@ -182,11 +182,12 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 .legend span { display: inline-flex; align-items: center; gap: 6px; }
 .legend i { width: 9px; height: 18px; border-radius: 2px; display: inline-block; }
 .case-note { font-size: 13px; color: var(--muted); }
-.case { flex: 1 1 auto; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 14px; background: #6B4426; border-radius: 16px; padding: 12px; box-shadow: inset 0 0 0 2px #7D5130, 0 14px 30px rgba(40, 25, 10, 0.22); }
-.case__row { flex: none; display: flex; flex-direction: column; gap: 6px; }
+.case { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; display: flex; flex-direction: column; gap: 14px; background: #6B4426; border-radius: 16px; padding: 12px; box-shadow: inset 0 0 0 2px #7D5130, 0 14px 30px rgba(40, 25, 10, 0.22); }
+/* Rows off screen are skipped when drawing, so a large bookcase still scrolls smoothly. */
+.case__row { flex: none; display: flex; flex-direction: column; gap: 6px; content-visibility: auto; contain-intrinsic-size: auto 270px; }
 .case__rowhead { display: flex; align-items: baseline; gap: 8px; padding: 0 4px; color: #F3E3C0; font-size: 14px; font-weight: 700; letter-spacing: .04em; }
 .case__rowhead .num { font-weight: 500; opacity: .75; font-size: 13px; }
-.case__grid { flex: none; height: 230px; min-width: 0; display: grid; gap: 12px; }
+.case__grid { flex: none; min-width: 0; display: grid; grid-auto-rows: 230px; gap: 12px; }
 .case__col { min-width: 0; min-height: 0; background: #3B2717; border-radius: 6px 6px 0 0; padding: 8px 6px 0; display: flex; flex-direction: column; gap: 8px; box-shadow: inset 0 10px 18px rgba(0,0,0,0.35); }
 .case__label { align-self: center; padding: 1px 10px; border-radius: 3px; background: #C9A25A; color: #2A1A08; font-size: 12px; font-weight: 700; letter-spacing: .08em; display: inline-flex; gap: 6px; }
 .case__label span + span { font-weight: 500; }
@@ -383,7 +384,7 @@ dialog.modal::backdrop { background: rgba(10, 14, 24, 0.55); }
   .casewrap { gap: 6px; }
   .case-top { flex-direction: column; align-items: stretch; gap: 6px; }
   .rowtabs { flex-wrap: nowrap; width: 100%; gap: 4px; }
-  .case__grid { height: 200px; }
+  .case__grid { grid-auto-rows: 200px; }
   .rowtab { flex: 1 1 0; min-width: 0; height: 34px; padding: 0 4px; font-size: 13px; gap: 4px; }
   .coltabs { display: flex; }
   .case-note { font-size: 12px; }
