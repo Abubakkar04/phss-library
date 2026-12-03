@@ -55,3 +55,8 @@ Repository **Settings › Pages › Build and deployment**: Source *Deploy from 
 ---
 
 Developed by **ACS DEVELOPMENT**
+
+## Releasing a change
+
+After editing `css/styles.css` or any file in `js/`, raise the `?v=` number on their links in `index.html`
+(for example `?v=3` → `?v=4`) so browsers load the new files instead of cached ones.
