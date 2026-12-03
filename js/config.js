@@ -9,8 +9,8 @@
      This key is meant to be public; the database rules in supabase/schema.sql protect the data.
      NEVER put the "service_role" or "secret" key here. */
 window.PHSS_CONFIG = {
-  supabaseUrl: '',
-  supabaseKey: '',
+  supabaseUrl: 'https://qizqdiueiupjmogdgvrh.supabase.co',
+  supabaseKey: 'sb_publishable_HUrfByKxiplRFylgovHa_w_bhsWhKP4',
 
   // Usernames like "priya" sign in as priya@<emailDomain> behind the scenes. No emails are ever sent.
   emailDomain: 'abubakkar04.github.io'
