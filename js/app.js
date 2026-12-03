@@ -123,10 +123,15 @@
   /* The books-out and history lists scroll inside their own box; keep their place across re-renders. */
   var listScroll = {};
   function saveListScroll() {
-    ['out', 'history'].forEach(function (k) { var el = document.getElementById('fit-' + k); if (el) listScroll[k] = el.scrollTop; });
+    ['out', 'history', 'case'].forEach(function (k) { var el = document.getElementById(k === 'case' ? 'case-scroll' : 'fit-' + k); if (el) listScroll[k] = el.scrollTop; });
   }
   function restoreListScroll() {
-    ['out', 'history'].forEach(function (k) { var el = document.getElementById('fit-' + k); if (el && listScroll[k]) el.scrollTop = listScroll[k]; });
+    ['out', 'history', 'case'].forEach(function (k) { var el = document.getElementById(k === 'case' ? 'case-scroll' : 'fit-' + k); if (el && listScroll[k]) el.scrollTop = listScroll[k]; });
+    if (ui.reveal) {
+      var sp = document.querySelector('#case-scroll [data-arg="' + ui.sel + '"]');
+      if (sp) { var box = document.getElementById('case-scroll'), r = sp.getBoundingClientRect(), b = box.getBoundingClientRect(); if (r.top < b.top || r.bottom > b.bottom) box.scrollTop += r.top - b.top - (b.height - r.height) / 2; }
+      ui.reveal = false;
+    }
   }
   var resizeTimer;
   window.addEventListener('resize', function () { clearTimeout(resizeTimer); resizeTimer = setTimeout(render, 150); });
@@ -278,39 +283,42 @@
     '</div>';
   }
 
+  /* Every row of the bookcase, stacked top to bottom (A, B, C … J) in one box that scrolls up and down. */
   function viewCase(C, q) {
     var db = S.db, rows = S.rows(), hits = 0;
-    var rowTabs = rows.map(function (r) {
-      return '<button type="button" class="rowtab" aria-pressed="' + (ui.row === r) + '" aria-label="Row ' + r + ', ' + C.rowCount[r] + ' books" data-act="row" data-arg="' + r + '"><span class="rt-word">Row </span>' + r + ' <span class="num rt-count">' + C.rowCount[r] + '/' + (db.layout.cols * db.layout.places) + '</span></button>';
-    }).join('');
     var colTabs = '';
     for (var cc = 1; cc <= db.layout.cols; cc++) {
-      colTabs += '<button type="button" class="rowtab coltab" aria-pressed="' + (ui.col === cc) + '" aria-label="Column ' + cc + '" data-act="col" data-arg="' + cc + '">' + ui.row + cc + '</button>';
+      colTabs += '<button type="button" class="rowtab coltab" aria-pressed="' + (ui.col === cc) + '" aria-label="Column ' + cc + '" data-act="col" data-arg="' + cc + '">Col ' + cc + '</button>';
     }
-    var cols = '';
-    for (var c = 1; c <= db.layout.cols; c++) {
-      var spines = '', filled = 0;
-      for (var k = 1; k <= db.layout.places; k++) {
-        var s = C.slots[S.slotCode(ui.row, c, k)];
-        var hit = matches(s, q);
-        if (s.book) filled++;
-        if (q && hit && s.book) hits++;
-        var cls = 'spine', text, h = 88, style = '';
-        if (s.status === 'available') { text = s.book.title; h = 78 + ((k * 13 + c * 7) % 19); style = 'background:' + s.book.cover + ';'; }
-        else if (s.status === 'pending') { cls += ' spine--pending'; text = 'Out · ' + s.loan.student; }
-        else if (s.status === 'overdue') { cls += ' spine--overdue'; text = 'Late · ' + s.loan.student; }
-        else { cls += ' spine--empty'; text = String(k); }
-        if (!hit) cls += ' is-dim';
-        if (ui.popup && ui.sel === s.code) cls += ' is-sel';
-        var label = s.code + ': ' + (s.book ? s.book.title + (s.status === 'available' ? ', on the shelf' : ', with ' + s.loan.student + (s.status === 'overdue' ? ', overdue' : '')) : 'empty slot');
-        spines += '<button type="button" class="' + cls + '" style="' + style + 'height:' + h + '%" aria-label="' + esc(label) + '" title="' + esc(label) + '" aria-haspopup="dialog" data-act="pick" data-arg="' + s.code + '">' +
-          '<span class="spine__band spine__band--t" aria-hidden="true"></span><span class="spine__text" aria-hidden="true">' + esc(text) + '</span><span class="spine__band spine__band--b" aria-hidden="true"></span></button>';
+    var shelves = rows.map(function (row) {
+      var cols = '';
+      for (var c = 1; c <= db.layout.cols; c++) {
+        var spines = '', filled = 0;
+        for (var k = 1; k <= db.layout.places; k++) {
+          var s = C.slots[S.slotCode(row, c, k)];
+          var hit = matches(s, q);
+          if (s.book) filled++;
+          if (q && hit && s.book) hits++;
+          var cls = 'spine', text, h = 88, style = '';
+          if (s.status === 'available') { text = s.book.title; h = 78 + ((k * 13 + c * 7) % 19); style = 'background:' + s.book.cover + ';'; }
+          else if (s.status === 'pending') { cls += ' spine--pending'; text = 'Out · ' + s.loan.student; }
+          else if (s.status === 'overdue') { cls += ' spine--overdue'; text = 'Late · ' + s.loan.student; }
+          else { cls += ' spine--empty'; text = String(k); }
+          if (!hit) cls += ' is-dim';
+          if (ui.sel === s.code && (ui.popup || ui.reveal)) cls += ' is-sel';
+          var label = s.code + ': ' + (s.book ? s.book.title + (s.status === 'available' ? ', on the shelf' : ', with ' + s.loan.student + (s.status === 'overdue' ? ', overdue' : '')) : 'empty slot');
+          spines += '<button type="button" class="' + cls + '" style="' + style + 'height:' + h + '%" aria-label="' + esc(label) + '" title="' + esc(label) + '" aria-haspopup="dialog" data-act="pick" data-arg="' + s.code + '">' +
+            '<span class="spine__band spine__band--t" aria-hidden="true"></span><span class="spine__text" aria-hidden="true">' + esc(text) + '</span><span class="spine__band spine__band--b" aria-hidden="true"></span></button>';
+        }
+        cols += '<div class="case__col' + (c === ui.col ? ' is-on' : '') + '"><div class="case__label"><span>' + row + c + '</span><span class="num">' + filled + '/' + db.layout.places + '</span></div>' +
+          '<div class="case__shelf">' + spines + '</div><div class="case__plank"></div></div>';
       }
-      cols += '<div class="case__col' + (c === ui.col ? ' is-on' : '') + '"><div class="case__label"><span>' + ui.row + c + '</span><span class="num">' + filled + '/' + db.layout.places + '</span></div>' +
-        '<div class="case__shelf">' + spines + '</div><div class="case__plank"></div></div>';
-    }
+      return '<section class="case__row" aria-label="Row ' + row + '">' +
+        '<div class="case__rowhead"><span>Row ' + row + '</span><span class="num">' + C.rowCount[row] + '/' + (db.layout.cols * db.layout.places) + '</span></div>' +
+        '<div class="case__grid" style="grid-template-columns:repeat(' + db.layout.cols + ',minmax(0,1fr))">' + cols + '</div></section>';
+    }).join('');
     var legend = q
-      ? '<span class="case-note">' + plural(hits, 'book') + ' in Row ' + ui.row + ' match “' + esc(ui.q.trim()) + '”</span>'
+      ? '<span class="case-note">' + plural(hits, 'book') + ' match “' + esc(ui.q.trim()) + '”</span>'
       : '<div class="legend" aria-hidden="true">' +
           '<span><i style="background:#284B7A"></i>On the shelf</span>' +
           '<span><i style="background:#3B2717;border:1.5px dashed #E9C46A"></i>Out · pending</span>' +
@@ -318,9 +326,8 @@
           '<span><i style="background:#3B2717;opacity:.55"></i>Empty slot</span>' +
         '</div>';
     return '<div class="casewrap">' +
-      '<div class="case-top"><div class="rowtabs" role="group" aria-label="Shelf row">' + rowTabs + '</div>' +
-        '<div class="rowtabs coltabs" role="group" aria-label="Shelf column">' + colTabs + '</div>' + legend + '</div>' +
-      '<div class="case"><div class="case__grid" style="grid-template-columns:repeat(' + db.layout.cols + ',minmax(0,1fr))">' + cols + '</div></div>' +
+      '<div class="case-top"><div class="rowtabs coltabs" role="group" aria-label="Shelf column">' + colTabs + '</div>' + legend + '</div>' +
+      '<div class="case" id="case-scroll">' + shelves + '</div>' +
     '</div>';
   }
 
@@ -704,7 +711,6 @@
     theme: function (id) { S.setTheme(id); render(); },
     signout: function () { closeSlotQuiet(); S.signOut(); ui.sel = null; ui.q = ''; ui.tab = 'case'; location.hash = '#/'; render(); },
     tab: function (id) { ui.tab = id; render(); },
-    row: function (r) { ui.row = r; ui.sel = null; render(); },
     col: function (c) { ui.col = parseInt(c, 10) || 1; render(); },
     stab: function (id) { ui.stab = id; render(); var h = document.getElementById('s-h'); if (h) { h.setAttribute('tabindex', '-1'); h.focus({ preventScroll: true }); } },
     'hide-notice': function () { ui.hideNotice = true; render(); },
@@ -741,7 +747,7 @@
       modal(bookForm(null, slot || null), function (d) {
         var v = cleanBook(d); if (typeof v === 'string') return v;
         var b = S.addBook(v, byName());
-        var p = S.parseSlot(b.slot); ui.row = p.row; ui.sel = b.slot; ui.tab = 'case';
+        var p = S.parseSlot(b.slot); ui.row = p.row; ui.col = p.col; ui.sel = b.slot; ui.reveal = true; ui.tab = 'case';
         toast('Added ' + b.title + ' to ' + b.slot);
       }, { ok: 'Add book' });
     },
@@ -751,7 +757,7 @@
       modal(bookForm(book), function (d) {
         var v = cleanBook(d); if (typeof v === 'string') return v;
         var b = S.updateBook(id, v, byName());
-        var p = S.parseSlot(b.slot); ui.row = p.row; ui.sel = b.slot;
+        var p = S.parseSlot(b.slot); ui.row = p.row; ui.col = p.col; ui.sel = b.slot; ui.reveal = true;
         toast('Saved ' + b.title);
       });
     },
@@ -764,7 +770,7 @@
         '<label class="field">New slot<select name="slot">' + opts + '</select></label>', function (d) {
         var from = book.slot;
         S.updateBook(id, { slot: d.slot }, byName());
-        var p = S.parseSlot(d.slot); ui.row = p.row; ui.sel = d.slot;
+        var p = S.parseSlot(d.slot); ui.row = p.row; ui.col = p.col; ui.sel = d.slot; ui.reveal = true;
         toast('Moved from ' + from + ' to ' + d.slot);
       }, { ok: 'Move book' });
     },
