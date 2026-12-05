@@ -50,8 +50,44 @@ create table if not exists public.loans (
   returned_by text,
   created_at  timestamptz default now()
 );
--- A book can only be out with one student at a time.
-create unique index if not exists loans_one_open_per_book on public.loans (book_id) where returned is null;
+-- Publisher and number of copies (added later; safe to run again on an existing library).
+alter table public.books add column if not exists publisher text not null default '';
+alter table public.books add column if not exists stock int not null default 1;
+alter table public.books drop constraint if exists books_stock_positive;
+alter table public.books add constraint books_stock_positive check (stock >= 1);
+
+-- A book can be out with as many students as it has copies, and no more.
+-- (This replaces the old rule of one student at a time.)
+drop index if exists public.loans_one_open_per_book;
+create or replace function public.loans_check_copies() returns trigger
+language plpgsql security definer set search_path = public as $$
+declare n_stock int; n_out int;
+begin
+  if new.returned is not null then return new; end if;
+  -- Lock the book so two computers lending the last copy at once cannot both succeed.
+  select stock into n_stock from public.books where id = new.book_id for update;
+  if n_stock is null then return new; end if;
+  select count(*) into n_out from public.loans where book_id = new.book_id and returned is null and id <> new.id;
+  if n_out >= n_stock then raise exception 'LOANS_NO_COPY_LEFT'; end if;
+  return new;
+end;
+$$;
+drop trigger if exists loans_check_copies on public.loans;
+create trigger loans_check_copies before insert or update of returned, book_id on public.loans
+  for each row execute function public.loans_check_copies();
+
+create or replace function public.books_check_stock() returns trigger
+language plpgsql security definer set search_path = public as $$
+begin
+  if new.stock < (select count(*) from public.loans where book_id = new.id and returned is null) then
+    raise exception 'BOOKS_STOCK_BELOW_OUT';
+  end if;
+  return new;
+end;
+$$;
+drop trigger if exists books_check_stock on public.books;
+create trigger books_check_stock before update of stock on public.books
+  for each row execute function public.books_check_stock();
 
 create table if not exists public.events (
   id         text primary key,
@@ -149,9 +185,9 @@ begin
   delete from public.events where true;
   delete from public.loans where true;
   delete from public.books where true;
-  insert into public.books (id, title, author, rate, bought, cover, slot, added)
-    select x.id, x.title, coalesce(x.author, ''), coalesce(x.rate, 0), coalesce(x.bought, ''), coalesce(x.cover, '#284B7A'), x.slot, coalesce(x.added, '')
-    from jsonb_to_recordset(coalesce(p_books, '[]')) as x(id text, title text, author text, rate numeric, bought text, cover text, slot text, added text);
+  insert into public.books (id, title, author, publisher, stock, rate, bought, cover, slot, added)
+    select x.id, x.title, coalesce(x.author, ''), coalesce(x.publisher, ''), greatest(coalesce(x.stock, 1), 1), coalesce(x.rate, 0), coalesce(x.bought, ''), coalesce(x.cover, '#284B7A'), x.slot, coalesce(x.added, '')
+    from jsonb_to_recordset(coalesce(p_books, '[]')) as x(id text, title text, author text, publisher text, stock int, rate numeric, bought text, cover text, slot text, added text);
   insert into public.loans (id, book_id, student, cls, issued, due, returned, issued_by, returned_by)
     select x.id, x.book_id, x.student, coalesce(x.cls, ''), x.issued, x.due, x.returned, coalesce(x.issued_by, ''), x.returned_by
     from jsonb_to_recordset(coalesce(p_loans, '[]')) as x(id text, book_id text, student text, cls text, issued text, due text, returned text, issued_by text, returned_by text);

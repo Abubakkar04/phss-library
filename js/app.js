@@ -14,7 +14,7 @@
   function inr(n) { return '₹' + Number(n || 0).toLocaleString('en-IN'); }
   function initials(name) { return String(name || '?').replace(/\./g, ' ').split(' ').filter(Boolean).slice(-2).map(function (x) { return x[0]; }).join('').toUpperCase(); }
   function dueNote(d) { return d < 0 ? (-d) + (d === -1 ? ' day overdue' : ' days overdue') : (d === 0 ? 'Due today' : (d === 1 ? 'Due tomorrow' : d + ' days left')); }
-  function plural(n, w) { return n + ' ' + w + (n === 1 ? '' : 's'); }
+  function plural(n, w, many) { return n + ' ' + (n === 1 ? w : (many || w + 's')); }
   function longDate() { return new Date().toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }); }
   function loanPct(loan, today) {
     var span = Math.max(1, days(loan.issued, loan.due));
@@ -62,25 +62,33 @@
   function compute() {
     var db = S.db, today = S.todayISO();
     var loansByBook = {};
-    db.loans.forEach(function (l) { if (!l.returned) loansByBook[l.bookId] = l; });
+    db.loans.forEach(function (l) { if (!l.returned) (loansByBook[l.bookId] = loansByBook[l.bookId] || []).push(l); });
     var bookBySlot = {};
     db.books.forEach(function (b) { bookBySlot[b.slot] = b; });
     var slots = {}, rowCount = {}, out = [];
-    var n = { books: 0, avail: 0, pend: 0, over: 0, value: 0, slots: 0 };
+    var n = { books: 0, titles: 0, avail: 0, pend: 0, over: 0, value: 0, slots: 0 };
     S.rows().forEach(function (r) {
       rowCount[r] = 0;
       for (var c = 1; c <= db.layout.cols; c++) {
         for (var k = 1; k <= db.layout.places; k++) {
           var code = S.slotCode(r, c, k);
           var book = bookBySlot[code] || null;
-          var loan = book ? loansByBook[book.id] || null : null;
+          // A book can have several copies: every open loan, most urgent first, and how many are still on the shelf.
+          var loans = book ? (loansByBook[book.id] || []).slice().sort(function (a, b) { return a.due < b.due ? -1 : a.due > b.due ? 1 : 0; }) : [];
+          var stock = book ? Math.max(1, book.stock || 1) : 0, inShelf = Math.max(0, stock - loans.length);
+          var loan = loans[0] || null;
           var d = loan ? days(today, loan.due) : 0;
-          var status = !book ? 'empty' : (!loan ? 'available' : (d < 0 ? 'overdue' : 'pending'));
-          slots[code] = { code: code, row: r, col: c, place: k, book: book, loan: loan, d: d, status: status };
+          var status = !book ? 'empty' : (inShelf > 0 ? 'available' : (d < 0 ? 'overdue' : 'pending'));
+          slots[code] = { code: code, row: r, col: c, place: k, book: book, loan: loan, loans: loans, stock: stock, inShelf: inShelf, late: loans.some(function (l) { return days(today, l.due) < 0; }), d: d, status: status };
           n.slots++;
           if (book) {
-            n.books++; n.value += Number(book.rate) || 0; rowCount[r]++;
-            if (!loan) n.avail++; else { n.pend++; if (d < 0) n.over++; out.push(slots[code]); }
+            n.titles++; n.books += stock; n.value += (Number(book.rate) || 0) * stock; rowCount[r]++;
+            n.avail += inShelf;
+            loans.forEach(function (l) {
+              var dl = days(today, l.due);
+              n.pend++; if (dl < 0) n.over++;
+              out.push({ code: code, row: r, col: c, place: k, book: book, loan: l, d: dl, stock: stock });
+            });
           }
         }
       }
@@ -90,7 +98,8 @@
   }
   function matches(slot, q) {
     if (!q) return true;
-    var hay = slot.code + ' ' + (slot.book ? slot.book.title + ' ' + slot.book.author : '') + ' ' + (slot.loan ? slot.loan.student + ' ' + slot.loan.cls : '');
+    var hay = slot.code + ' ' + (slot.book ? slot.book.title + ' ' + slot.book.author + ' ' + (slot.book.publisher || '') : '') + ' ' +
+      (slot.loans || (slot.loan ? [slot.loan] : [])).map(function (l) { return l.student + ' ' + l.cls; }).join(' ');
     return hay.toLowerCase().indexOf(q) >= 0;
   }
 
@@ -257,11 +266,11 @@
 
     var stats = [
       { label: 'Slots', value: String(n.slots), sub: rows.length + ' × ' + S.db.layout.cols + ' × ' + S.db.layout.places, dot: '#8B8F99', extra: true },
-      { label: 'Books', value: String(n.books), sub: (n.slots - n.books) + ' free', dot: 'var(--brass)', extra: true },
+      { label: 'Books', value: String(n.books), sub: n.books !== n.titles ? plural(n.titles, 'title') + ' · ' + (n.slots - n.titles) + ' free' : (n.slots - n.titles) + ' free', dot: 'var(--brass)', extra: true },
       { label: 'Available', value: String(n.avail), sub: 'on shelves', dot: '#3C8A63' },
       { label: 'Pending', value: String(n.pend), sub: 'with students', dot: '#D9A23A' },
       { label: 'Overdue', value: String(n.over), sub: 'past due', dot: '#C2412F', danger: true },
-      { label: 'Total value', value: inr(n.value), sub: 'book rates', dot: 'var(--primary)', extra: true }
+      { label: 'Total value', value: inr(n.value), sub: 'rate × copies', dot: 'var(--primary)', extra: true }
     ].map(function (s) {
       return '<div class="stat' + (s.extra ? ' stat--extra' : '') + (s.danger ? ' stat--danger' : '') + '">' +
         '<span class="stat__label"><i style="background:' + s.dot + '"></i>' + s.label + '</span>' +
@@ -315,13 +324,16 @@
           if (s.book) filled++;
           if (q && hit && s.book) hits++;
           var cls = 'spine', text, h = 88, style = '';
-          if (s.status === 'available') { text = s.book.title; h = 78 + ((k * 13 + c * 7) % 19); style = 'background:' + s.book.cover + ';'; }
-          else if (s.status === 'pending') { cls += ' spine--pending'; text = 'Out · ' + s.loan.student; }
-          else if (s.status === 'overdue') { cls += ' spine--overdue'; text = 'Late · ' + s.loan.student; }
+          var many = s.stock > 1;
+          if (s.status === 'available') { text = s.book.title + (many ? ' · ' + s.inShelf + '/' + s.stock : ''); h = 78 + ((k * 13 + c * 7) % 19); style = 'background:' + s.book.cover + ';'; if (s.late) cls += ' spine--hasLate'; }
+          else if (s.status === 'pending') { cls += ' spine--pending'; text = many ? 'All ' + s.stock + ' out' : 'Out · ' + s.loan.student; }
+          else if (s.status === 'overdue') { cls += ' spine--overdue'; text = many ? 'All ' + s.stock + ' out · late' : 'Late · ' + s.loan.student; }
           else { cls += ' spine--empty'; text = String(k); }
           if (!hit) cls += ' is-dim';
           if (ui.sel === s.code && (ui.popup || ui.reveal)) cls += ' is-sel';
-          var label = s.code + ': ' + (s.book ? s.book.title + (s.status === 'available' ? ', on the shelf' : ', with ' + s.loan.student + (s.status === 'overdue' ? ', overdue' : '')) : 'empty slot');
+          var label = s.code + ': ' + (!s.book ? 'empty slot' : s.book.title + (many
+            ? ', ' + s.inShelf + ' of ' + s.stock + ' copies on the shelf' + (s.late ? ', one overdue' : '')
+            : (s.status === 'available' ? ', on the shelf' : ', with ' + s.loan.student + (s.status === 'overdue' ? ', overdue' : ''))));
           spines += '<button type="button" class="' + cls + '" style="' + style + 'height:' + h + '%" aria-label="' + esc(label) + '" title="' + esc(label) + '" aria-haspopup="dialog" data-act="pick" data-arg="' + s.code + '">' +
             '<span class="spine__band spine__band--t" aria-hidden="true"></span><span class="spine__text" aria-hidden="true">' + esc(text) + '</span><span class="spine__band spine__band--b" aria-hidden="true"></span></button>';
         }
@@ -359,7 +371,7 @@
           '<div class="bar"><div style="width:' + pct + '%;background:' + (s.d < 0 ? '#C2412F' : '#D9A23A') + '"></div></div>' +
           '<div class="duerow num"><span class="muted">Due ' + short(s.loan.due) + '</span><span style="font-weight:700;color:' + (s.d < 0 ? 'var(--danger)' : 'var(--warn-text)') + '">' + dueNote(s.d) + '</span></div>' +
         '</div>' +
-        '<button type="button" class="btn btn--outline" data-act="return" data-arg="' + s.book.id + '" aria-label="Mark returned to ' + s.code + '"><span class="lg-only">Mark returned to ' + s.code + '</span><span class="sm-only">Returned</span></button>' +
+        '<button type="button" class="btn btn--outline" data-act="return" data-arg="' + s.loan.id + '" aria-label="Mark returned to ' + s.code + '"><span class="lg-only">Mark returned to ' + s.code + '</span><span class="sm-only">Returned</span></button>' +
       '</article>';
     }).join('');
     var nOver = C.out.filter(function (s) { return s.d < 0; }).length;
@@ -416,20 +428,26 @@
     } else {
       L += '<div class="empty-slot"><span class="serif num">' + s.code + '</span><span>This slot is empty</span></div>';
     }
-    var pillText = { available: 'On the shelf', pending: 'Pending', overdue: 'Overdue', empty: 'Empty' }[s.status];
+    var pillText = { available: s.stock > 1 ? s.inShelf + ' of ' + s.stock + ' on the shelf' : 'On the shelf', pending: s.stock > 1 ? 'All out' : 'Pending', overdue: s.stock > 1 ? 'All out · late' : 'Overdue', empty: 'Empty' }[s.status];
     L += '<div class="panel__pos"><span>Row ' + s.row + ' · Column ' + s.col + ' · Place ' + s.place + '</span><span class="pill pill--' + s.status + '">' + pillText + '</span></div>';
     if (s.book) {
-      L += '<dl class="facts"><div><dt>Rate</dt><dd class="num">' + inr(s.book.rate) + '</dd></div><div><dt>Purchased</dt><dd class="num">' + fmt(s.book.bought) + '</dd></div></dl>';
+      L += '<dl class="facts"><div><dt>Rate</dt><dd class="num">' + inr(s.book.rate) + '</dd></div><div><dt>Purchased</dt><dd class="num">' + fmt(s.book.bought) + '</dd></div>' +
+        '<div><dt>Publisher</dt><dd>' + (s.book.publisher ? esc(s.book.publisher) : '<span class="muted">—</span>') + '</dd></div>' +
+        '<div><dt>Stock</dt><dd class="num">' + plural(s.stock, 'copy', 'copies') + (s.loans.length ? ' · ' + s.inShelf + ' in' : '') + '</dd></div></dl>';
     }
-    if (s.loan) {
-      var pct = loanPct(s.loan, C.today);
-      R += '<div class="loan loan--' + s.status + '">' +
-        '<div style="display:flex;align-items:center;gap:10px"><span class="avatar" aria-hidden="true">' + esc(initials(s.loan.student)) + '</span>' +
-          '<div style="display:flex;flex-direction:column"><span style="font-weight:700">' + esc(s.loan.student) + '</span><span style="font-size:14px">Class ' + esc(s.loan.cls) + '</span></div></div>' +
-        '<div class="bar"><div style="width:' + pct + '%;background:' + (s.d < 0 ? '#C2412F' : '#D9A23A') + '"></div></div>' +
-        '<div class="loan__dates num"><span>Issued ' + short(s.loan.issued) + '</span><span style="font-weight:700">Due ' + short(s.loan.due) + '</span></div>' +
-        '<span style="font-weight:700">' + dueNote(s.d) + '</span></div>' +
-        '<button type="button" class="btn btn--primary btn--lg" data-act="return" data-arg="' + s.book.id + '">Mark returned to ' + s.code + '</button>';
+    if (s.loans && s.loans.length) {
+      // One card per copy that is out, each with its own return button.
+      if (s.stock > 1) R += '<h3 class="loans__h">' + (s.loans.length === 1 ? '1 copy is out' : s.loans.length + ' copies are out') + '</h3>';
+      R += '<div class="loans' + (s.loans.length > 1 ? ' loans--many' : '') + '">' + s.loans.map(function (l) {
+        var dl = days(C.today, l.due), st = dl < 0 ? 'overdue' : 'pending', pct = loanPct(l, C.today);
+        return '<div class="loan loan--' + st + '">' +
+          '<div style="display:flex;align-items:center;gap:10px"><span class="avatar" aria-hidden="true">' + esc(initials(l.student)) + '</span>' +
+            '<div style="display:flex;flex-direction:column;flex:1;min-width:0"><span style="font-weight:700">' + esc(l.student) + '</span><span style="font-size:14px">Class ' + esc(l.cls) + '</span></div>' +
+            '<span style="font-weight:700;font-size:14px">' + dueNote(dl) + '</span></div>' +
+          '<div class="bar"><div style="width:' + pct + '%;background:' + (dl < 0 ? '#C2412F' : '#D9A23A') + '"></div></div>' +
+          '<div class="loan__dates num"><span>Issued ' + short(l.issued) + '</span><span style="font-weight:700">Due ' + short(l.due) + '</span></div>' +
+          '<button type="button" class="btn ' + (s.loans.length > 1 ? 'btn--outline' : 'btn--primary btn--lg') + '" data-act="return" data-arg="' + l.id + '">Mark returned' + (s.loans.length > 1 ? '' : ' to ' + s.code) + '</button></div>';
+      }).join('') + '</div>';
     }
     if (s.status === 'available') {
       if (!ui.lend.due) ui.lend.due = S.addDays(C.today, S.db.settings.loanDays);
@@ -440,7 +458,7 @@
       R += '<div class="panel__admin">' + (s.book
         ? '<button type="button" class="btn" data-act="edit-book" data-arg="' + s.book.id + '">Edit details</button>' +
           '<button type="button" class="btn" data-act="move-book" data-arg="' + s.book.id + '">Move slot</button>' +
-          (s.loan ? '' : '<button type="button" class="btn btn--danger" data-act="remove-book" data-arg="' + s.book.id + '">Remove</button>')
+          (s.loans.length ? '' : '<button type="button" class="btn btn--danger" data-act="remove-book" data-arg="' + s.book.id + '">Remove</button>')
         : '<button type="button" class="btn btn--primary" data-act="add-book" data-arg="' + s.code + '">' + ICON.plus + 'Add a book here</button>') + '</div>';
     } else {
       R += '<p class="panel__note">Signed in as Librarian: you can lend and take back books. Book details and shelves are changed by the Admin.</p>';
@@ -451,10 +469,11 @@
   function classOptions(selected) {
     return CLASSES.map(function (c) { return '<option value="' + c + '"' + (c === selected ? ' selected' : '') + '>' + c + '</option>'; }).join('');
   }
+  function bookCopies(bookId) { var b = S.bookById(bookId); return b ? Math.max(1, b.stock || 1) : 1; }
   function lendFields(where, bookId) {
     var err = where === 'panel' ? ui.lendErr : '';
     return '<form data-form="lend" data-book="' + bookId + '" novalidate>' +
-      '<h2 class="serif">Lend this book</h2>' +
+      '<h2 class="serif">' + (bookCopies(bookId) > 1 ? 'Lend a copy' : 'Lend this book') + '</h2>' +
       '<label class="field">Student name<input id="lend-student" name="student" type="text" data-bind="student" value="' + esc(ui.lend.student) + '" placeholder="e.g. K. Arun" autocomplete="off"' + (err ? ' aria-invalid="true" aria-describedby="lend-err"' : '') + '></label>' +
       (err ? '<p class="err" id="lend-err" role="alert">' + esc(err) + '</p>' : '') +
       '<div class="grid2">' +
@@ -628,6 +647,9 @@
     return '<h2 class="serif" id="modal-title">' + (book ? 'Edit book' : 'Add a book') + '</h2>' +
       '<label class="field">Title<input name="title" required value="' + esc(book ? book.title : '') + '"></label>' +
       '<label class="field">Author<input name="author" value="' + esc(book ? book.author : '') + '"></label>' +
+      '<div class="grid2"><label class="field">Publisher<input name="publisher" value="' + esc(book ? book.publisher || '' : '') + '" placeholder="e.g. Vanathi Pathippagam"></label>' +
+      '<label class="field">Stock (copies)<input name="stock" type="number" min="' + (book ? Math.max(1, S.openLoans(book.id).length) : 1) + '" step="1" inputmode="numeric" value="' + esc(book ? book.stock || 1 : 1) + '" required></label></div>' +
+      (book && S.openLoans(book.id).length ? '<p class="hint" style="margin:-4px 0 0">' + plural(S.openLoans(book.id).length, 'copy', 'copies') + ' out with students now, so stock cannot go below that.</p>' : '') +
       '<div class="grid2"><label class="field">Rate (₹)<input name="rate" type="number" min="0" step="1" inputmode="numeric" value="' + esc(book ? book.rate : '') + '"></label>' +
       '<label class="field">Purchased<input name="bought" type="date" value="' + esc(book ? book.bought : S.todayISO()) + '"></label></div>' +
       '<label class="field">Slot<select name="slot">' + opts + '</select></label>' +
@@ -639,7 +661,10 @@
     var title = (d.title || '').trim();
     if (!title) return 'Enter the book title.';
     if (!d.slot) return 'There is no free slot. Add more shelves in Settings first.';
-    return { title: title, author: (d.author || '').trim(), rate: d.rate === '' ? 0 : Number(d.rate), bought: d.bought || '', slot: d.slot, cover: d.cover };
+    var stock = parseInt(d.stock, 10);
+    if (!(stock >= 1)) return 'Enter how many copies there are (1 or more).';
+    if (stock > 999) return 'Enter 999 copies or fewer.';
+    return { title: title, author: (d.author || '').trim(), publisher: (d.publisher || '').trim(), stock: stock, rate: d.rate === '' ? 0 : Number(d.rate), bought: d.bought || '', slot: d.slot, cover: d.cover };
   }
 
   /* ---------- CSV ---------- */
@@ -666,11 +691,13 @@
       }));
       download('phss-library-history-' + today + '.csv', csv(rows), 'text/csv');
     } else {
-      rows = [['Slot', 'Title', 'Author', 'Rate', 'Purchased', 'Status', 'Student', 'Class', 'Due']];
+      rows = [['Slot', 'Title', 'Author', 'Publisher', 'Rate', 'Copies', 'On the shelf', 'Out', 'Purchased', 'Status', 'With students']];
       Object.keys(C.slots).forEach(function (k) {
         var s = C.slots[k];
         if (!s.book) return;
-        rows.push([s.code, s.book.title, s.book.author, s.book.rate, s.book.bought, { available: 'On the shelf', pending: 'Out', overdue: 'Overdue' }[s.status], s.loan ? s.loan.student : '', s.loan ? s.loan.cls : '', s.loan ? s.loan.due : '']);
+        rows.push([s.code, s.book.title, s.book.author, s.book.publisher || '', s.book.rate, s.stock, s.inShelf, s.loans.length, s.book.bought,
+          s.inShelf === s.stock ? 'On the shelf' : s.inShelf > 0 ? 'Some out' : (s.late ? 'All out, overdue' : 'All out'),
+          s.loans.map(function (l) { return l.student + ' (' + l.cls + ', due ' + l.due + ')'; }).join('; ')]);
       });
       download('phss-library-books-' + today + '.csv', csv(rows), 'text/csv');
     }
@@ -706,10 +733,10 @@
     var C = compute();
     var avail = Object.keys(C.slots).map(function (k) { return C.slots[k]; }).filter(function (s) { return s.status === 'available'; })
       .sort(function (a, b) { return a.book.title.localeCompare(b.book.title); });
-    if (!avail.length) { toast('Every book is out right now.', true); return; }
+    if (!avail.length) { toast('Every copy of every book is out right now.', true); return; }
     var preSel = C.slots[ui.sel] && C.slots[ui.sel].status === 'available' ? C.slots[ui.sel].book.id : avail[0].book.id;
     modal('<h2 class="serif" id="modal-title">Lend a book</h2>' +
-      '<label class="field">Book<select name="book">' + avail.map(function (s) { return '<option value="' + s.book.id + '"' + (s.book.id === preSel ? ' selected' : '') + '>' + esc(s.book.title) + ' — ' + s.code + '</option>'; }).join('') + '</select></label>' +
+      '<label class="field">Book<select name="book">' + avail.map(function (s) { return '<option value="' + s.book.id + '"' + (s.book.id === preSel ? ' selected' : '') + '>' + esc(s.book.title) + ' — ' + s.code + (s.stock > 1 ? ' (' + s.inShelf + ' of ' + s.stock + ' left)' : '') + '</option>'; }).join('') + '</select></label>' +
       '<label class="field">Student name<input name="student" placeholder="e.g. K. Arun" autocomplete="off"></label>' +
       '<div class="grid2"><label class="field">Class<select name="cls">' + classOptions(ui.lend.cls) + '</select></label>' +
       '<label class="field">Due date<input name="due" type="date" min="' + C.today + '" value="' + S.addDays(C.today, S.db.settings.loanDays) + '"></label></div>',
@@ -746,9 +773,10 @@
       if (ui.sel !== code) { ui.lend.student = ''; }
       ui.sel = code; ui.lendErr = ''; ui.popup = true; render();
     },
-    'return': function (bookId) {
-      var b = S.bookById(bookId);
-      if (attempt(function () { S.returnBook(bookId, byName()); })) { ui.sel = b.slot; closeSlotQuiet(); render(); toast(b.title + ' is back in ' + b.slot); }
+    'return': function (loanId) {
+      var l = S.loanById(loanId), b = l && S.bookById(l.bookId);
+      if (!b) return;
+      if (attempt(function () { S.returnLoan(loanId, byName()); })) { ui.sel = b.slot; closeSlotQuiet(); render(); toast(b.title + ' is back in ' + b.slot + ' from ' + l.student); }
     },
     'close-slot': function () { if (slotDlg) slotDlg.close(); },
     export: exportCSV,

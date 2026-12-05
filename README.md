@@ -9,6 +9,7 @@ It is a static site (plain HTML, CSS and JavaScript, no build step), so it runs 
 - **Sign in** with Admin or Librarian accounts
 - **Bookcase**: Rows A–C × 5 columns × 10 places, drawn as real shelves. Click a spine to see the book
 - **Lend** a book to a student (name, class, due date) and **take returns**
+- **Copies**: each book has a publisher and a stock (number of copies). A book can be out with as many students as it has copies; the slot shows how many are on the shelf
 - **Out with students**: every loan, most urgent first, with overdue warnings
 - **History**: every lend, return, add, edit, move and removal
 - **Search** by title, author, student, class or slot code
@@ -54,6 +55,9 @@ that signs in sees the same library, and changes appear on the others within sec
 6. Open the site. It asks you to create the first **Admin** account. Then add librarians in Settings › Users.
 7. To bring over a library kept in the browser before: sign in on that same computer and use
    **Settings › Data › Copy it to the online library**, or restore a downloaded backup there.
+
+**Updating an existing online library:** after a new version adds database fields (such as Publisher and Copies), open
+**SQL Editor › New query**, paste all of `supabase/schema.sql` again and click **Run**. It is safe to run again and keeps your books.
 
 How it is protected: the database rules in `schema.sql` only let signed-in library users read data,
 only Admins change books, shelves, settings and users, and a book can only be out with one student at a time.

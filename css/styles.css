@@ -206,6 +206,8 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 .spine--empty { background: rgba(247,240,222,0.04); color: rgba(247,240,222,0.55); }
 .spine--pending .spine__band, .spine--overdue .spine__band, .spine--empty .spine__band { display: none; }
 .spine.is-dim { opacity: .2; }
+/* Some copies on the shelf but one is overdue: a small red mark at the top of the spine. */
+.spine--hasLate::after { content: ""; position: absolute; top: 3px; left: 50%; width: 7px; height: 7px; margin-left: -3.5px; border-radius: 50%; background: #FF6B5B; box-shadow: 0 0 0 1.5px rgba(0,0,0,0.35); }
 .spine.is-sel { box-shadow: 0 0 0 2px #3B2717, 0 0 0 4px #E9C46A; z-index: 1; }
 
 /* ---------- Lists that scroll inside their own box ---------- */
@@ -263,6 +265,11 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 .facts dt { font-size: 12px; color: var(--muted); }
 .facts dd { margin: 0; font-weight: 700; }
 .loan { border-radius: 14px; padding: 12px 14px; display: flex; flex-direction: column; gap: 8px; }
+/* Several copies out: a scrolling list of loans, each with its own return button. */
+.loans { display: flex; flex-direction: column; gap: 8px; }
+.loans--many { max-height: 300px; overflow-y: auto; padding-right: 4px; }
+.loans .loan .btn { height: 38px; }
+.loans__h { margin: 0; font-size: 14px; font-weight: 700; color: var(--muted); }
 .loan--pending { background: #FBEAC4; color: #4E3400; }
 .loan--overdue { background: #F8DCD7; color: #5E140C; }
 .loan .avatar { background: rgba(255,255,255,0.6); color: inherit; }

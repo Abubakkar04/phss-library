@@ -60,6 +60,7 @@ window.Store = (function () {
   document.addEventListener('visibilitychange', function () { if (!document.hidden && CLOUD && cloudUserId) scheduleReload(); });
 
   /* ---------- helpers ---------- */
+  function plural(n, w, many) { return n + ' ' + (n === 1 ? w : (many || w + 's')); }
   function pad(n) { return n < 10 ? '0' + n : '' + n; }
   function uid(p) { return (p || '') + Date.now().toString(36) + Math.random().toString(36).slice(2, 8); }
   function todayISO() { var d = new Date(); return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()); }
@@ -112,6 +113,8 @@ window.Store = (function () {
     ['My Experiments with Truth', 'M. K. Gandhi', 180, '2022-10-02'], ['Parthiban Kanavu', 'Kalki Krishnamurthy', 230, '2022-07-04'], ['History, Std XII', 'TN Textbook Corporation', 155, '2025-06-02']
   ];
 
+  var DEMO_PUBLISHERS = { 'Kalki Krishnamurthy': 'Vanathi Pathippagam', 'A. P. J. Abdul Kalam': 'Universities Press', 'Oxford University Press': 'Oxford University Press', 'R. K. Narayan': 'Indian Thought Publications', 'Su. Venkatesan': 'Vikatan Prasuram' };
+
   /* Fills the bookcase with sample books, loans and history, dated around today. */
   function fillDemo(d) {
     var today = todayISO();
@@ -126,7 +129,8 @@ window.Store = (function () {
           if (k <= 10 - tails[r][c - 1]) {
             var i = (g * 7 + ri * 3) % DEMO_BOOKS.length;
             var b = DEMO_BOOKS[i];
-            var book = { id: uid('b'), title: b[0], author: b[1], rate: b[2], bought: b[3], cover: COVERS[i % COVERS.length], slot: slotCode(r, c, k), added: b[3] };
+            var textbook = b[1] === 'TN Textbook Corporation';
+            var book = { id: uid('b'), title: b[0], author: b[1], publisher: textbook ? 'Tamil Nadu Textbook and Educational Services Corporation' : (DEMO_PUBLISHERS[b[1]] || ''), stock: textbook ? 3 : 1, rate: b[2], bought: b[3], cover: COVERS[i % COVERS.length], slot: slotCode(r, c, k), added: b[3] };
             d.books.push(book); bySlot[book.slot] = book;
           }
           g++;
@@ -211,6 +215,10 @@ window.Store = (function () {
     d.school = Object.assign({}, e.school, d.school);
     d.layout = Object.assign({}, e.layout, d.layout);
     d.settings = Object.assign({}, e.settings, d.settings);
+    (d.books || []).forEach(function (b) {
+      if (b.publisher == null) b.publisher = '';
+      b.stock = Math.max(1, parseInt(b.stock, 10) || 1);
+    });
   }
 
   /* ---------- session ---------- */
@@ -274,7 +282,10 @@ window.Store = (function () {
   }
   function bookAt(code) { return db.books.find(function (b) { return b.slot === code; }) || null; }
   function bookById(id) { return db.books.find(function (b) { return b.id === id; }) || null; }
-  function activeLoan(bookId) { return db.loans.find(function (l) { return l.bookId === bookId && !l.returned; }) || null; }
+  /* A book can have several copies: these are the loans still open for it, and how many copies are on the shelf. */
+  function openLoans(bookId) { return db.loans.filter(function (l) { return l.bookId === bookId && !l.returned; }); }
+  function copiesIn(book) { return Math.max(0, (book.stock || 1) - openLoans(book.id).length); }
+  function loanById(id) { return db.loans.find(function (l) { return l.id === id; }) || null; }
   function emptySlots() {
     var used = {};
     db.books.forEach(function (b) { used[b.slot] = true; });
@@ -290,7 +301,7 @@ window.Store = (function () {
   function pushEvent(ev) { return window.Cloud.insert('events', window.Cloud.toRow.event(ev)); }
   function addBook(data, by) {
     if (bookAt(data.slot)) throw new Error('Slot ' + data.slot + ' already has a book.');
-    var book = { id: uid('b'), title: data.title, author: data.author, rate: Number(data.rate) || 0, bought: data.bought || '', cover: data.cover || COVERS[db.books.length % COVERS.length], slot: data.slot, added: todayISO() };
+    var book = { id: uid('b'), title: data.title, author: data.author, publisher: data.publisher || '', stock: Math.max(1, parseInt(data.stock, 10) || 1), rate: Number(data.rate) || 0, bought: data.bought || '', cover: data.cover || COVERS[db.books.length % COVERS.length], slot: data.slot, added: todayISO() };
     db.books.push(book);
     var ev = log('added', book, null, by);
     save();
@@ -303,8 +314,13 @@ window.Store = (function () {
     if (data.slot && data.slot !== book.slot) {
       if (bookAt(data.slot)) throw new Error('Slot ' + data.slot + ' already has a book.');
     }
+    if (data.stock !== undefined) {
+      var out = openLoans(id).length, want = Math.max(1, parseInt(data.stock, 10) || 1);
+      if (want < out) throw new Error(plural(out, 'copy', 'copies') + ' of this book ' + (out === 1 ? 'is' : 'are') + ' out with students, so keep at least ' + out + '.');
+      data.stock = want;
+    }
     var moved = data.slot && data.slot !== book.slot ? book.slot : null;
-    ['title', 'author', 'bought', 'cover', 'slot'].forEach(function (k) { if (data[k] !== undefined) book[k] = data[k]; });
+    ['title', 'author', 'publisher', 'stock', 'bought', 'cover', 'slot'].forEach(function (k) { if (data[k] !== undefined) book[k] = data[k]; });
     if (data.rate !== undefined) book.rate = Number(data.rate) || 0;
     var ev = log(moved ? 'moved' : 'edited', book, moved ? { from: moved } : null, by);
     save();
@@ -315,7 +331,7 @@ window.Store = (function () {
   function removeBook(id, by) {
     var book = bookById(id);
     if (!book) return;
-    if (activeLoan(id)) throw new Error('This book is out with a student. Take it back before removing it.');
+    if (openLoans(id).length) throw new Error('A copy of this book is out with a student. Take it back before removing it.');
     var ev = log('removed', book, null, by);
     db.books = db.books.filter(function (b) { return b.id !== id; });
     save();
@@ -324,7 +340,7 @@ window.Store = (function () {
   function lend(bookId, student, cls, due, by) {
     var book = bookById(bookId);
     if (!book) throw new Error('Book not found.');
-    if (activeLoan(bookId)) throw new Error('This book is already out.');
+    if (!copiesIn(book)) throw new Error((book.stock > 1 ? 'Every copy of this book is' : 'This book is') + ' already out.');
     var loan = { id: uid('l'), bookId: bookId, student: student, cls: cls, issued: todayISO(), due: due, returned: null, issuedBy: by, returnedBy: null };
     db.loans.push(loan);
     var ev = log('lent', book, { student: student, cls: cls }, by);
@@ -332,10 +348,10 @@ window.Store = (function () {
     push(function () { return window.Cloud.insert('loans', window.Cloud.toRow.loan(loan)).then(function () { return pushEvent(ev); }); });
     return loan;
   }
-  function returnBook(bookId, by) {
-    var loan = activeLoan(bookId);
-    if (!loan) return null;
-    var book = bookById(bookId);
+  function returnLoan(loanId, by) {
+    var loan = loanById(loanId);
+    if (!loan || loan.returned) return null;
+    var book = bookById(loan.bookId);
     loan.returned = todayISO(); loan.returnedBy = by;
     var ev = log('returned', book, { student: loan.student, cls: loan.cls }, by);
     save();
@@ -478,9 +494,9 @@ window.Store = (function () {
     get db() { return db; },
     init: init, save: save,
     todayISO: todayISO, addDays: addDays, slotCode: slotCode, parseSlot: parseSlot, rows: rows, allSlots: allSlots,
-    bookAt: bookAt, bookById: bookById, activeLoan: activeLoan, emptySlots: emptySlots,
+    bookAt: bookAt, bookById: bookById, openLoans: openLoans, copiesIn: copiesIn, loanById: loanById, emptySlots: emptySlots,
     currentUser: currentUser, signIn: signIn, signOut: signOut, getTheme: getTheme, setTheme: setTheme,
-    addBook: addBook, updateBook: updateBook, removeBook: removeBook, lend: lend, returnBook: returnBook,
+    addBook: addBook, updateBook: updateBook, removeBook: removeBook, lend: lend, returnLoan: returnLoan,
     updateSchool: updateSchool, updateSettings: updateSettings, setLayout: setLayout,
     addUser: addUser, setPassword: setPassword, checkPassword: checkPassword, removeUser: removeUser, setRole: setRole,
     exportJSON: exportJSON, importJSON: importJSON, startFresh: startFresh, reloadDemo: reloadDemo

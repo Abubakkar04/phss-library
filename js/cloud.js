@@ -20,7 +20,9 @@ window.Cloud = (function () {
   function friendly(err) {
     var m = (err && (err.message || err.error_description || err.msg)) || String(err);
     if (/Failed to fetch|NetworkError|Load failed/i.test(m)) m = 'Could not reach the library database. Check the internet connection.';
-    else if (/loans_one_open_per_book/.test(m)) m = 'Someone else has just lent this book.';
+    else if (/LOANS_NO_COPY_LEFT|loans_one_open_per_book/.test(m)) m = 'Someone else has just lent the last copy of this book.';
+    else if (/BOOKS_STOCK_BELOW_OUT/.test(m)) m = 'More copies of this book are out with students than that. Take some back first.';
+    else if (/publisher|stock/.test(m) && /column|schema cache/i.test(m)) m = 'The library database needs a small update for Publisher and Copies. In Supabase open SQL Editor, paste all of supabase/schema.sql again and click Run.';
     else if (/books_slot_key/.test(m)) m = 'Someone else has just put a book in that slot.';
     else if (/JWT|not authorized|permission denied|row-level security/i.test(m)) m = 'You do not have permission to do that. Try signing in again.';
     var e = new Error(m); e.original = err;
@@ -43,12 +45,12 @@ window.Cloud = (function () {
 
   /* ---------- row mapping ---------- */
   var toRow = {
-    book: function (b) { return { id: b.id, title: b.title, author: b.author || '', rate: Number(b.rate) || 0, bought: b.bought || '', cover: b.cover, slot: b.slot, added: b.added || '' }; },
+    book: function (b) { return { id: b.id, title: b.title, author: b.author || '', publisher: b.publisher || '', stock: Math.max(1, parseInt(b.stock, 10) || 1), rate: Number(b.rate) || 0, bought: b.bought || '', cover: b.cover, slot: b.slot, added: b.added || '' }; },
     loan: function (l) { return { id: l.id, book_id: l.bookId, student: l.student, cls: l.cls || '', issued: l.issued, due: l.due, returned: l.returned || null, issued_by: l.issuedBy || '', returned_by: l.returnedBy || null }; },
     event: function (e) { return { id: e.id, at: e.at, type: e.type, book_id: e.bookId || null, title: e.title || '', slot: e.slot || '', student: e.student || '', cls: e.cls || '', by_name: e.by || '', from_slot: e.from || null }; }
   };
   var fromRow = {
-    book: function (r) { return { id: r.id, title: r.title, author: r.author, rate: Number(r.rate) || 0, bought: r.bought, cover: r.cover, slot: r.slot, added: r.added }; },
+    book: function (r) { return { id: r.id, title: r.title, author: r.author, publisher: r.publisher || '', stock: Math.max(1, parseInt(r.stock, 10) || 1), rate: Number(r.rate) || 0, bought: r.bought, cover: r.cover, slot: r.slot, added: r.added }; },
     loan: function (r) { return { id: r.id, bookId: r.book_id, student: r.student, cls: r.cls, issued: r.issued, due: r.due, returned: r.returned, issuedBy: r.issued_by, returnedBy: r.returned_by }; },
     event: function (r) { var e = { id: r.id, at: r.at, type: r.type, bookId: r.book_id, title: r.title, slot: r.slot, student: r.student, cls: r.cls, by: r.by_name }; if (r.from_slot) e.from = r.from_slot; return e; },
     profile: function (r) { return { id: r.id, username: r.username, name: r.name, role: r.role, mustChange: r.must_change }; }
