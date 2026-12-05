@@ -114,7 +114,7 @@
     else { document.title = 'PHSS Library — Reading Room'; root.innerHTML = viewLibrary(user); }
 
     syncSlotDialog(user);
-    if (user && r !== '/settings') restoreListScroll();
+    if (user && r !== '/settings') { fitCase(); restoreListScroll(); }
 
     if (focusId) {
       var el = document.getElementById(focusId);
@@ -126,6 +126,19 @@
   var listScroll = {};
   function saveListScroll() {
     ['out', 'history', 'case'].forEach(function (k) { var el = document.getElementById(k === 'case' ? 'case-scroll' : 'fit-' + k); if (el) listScroll[k] = el.scrollTop; });
+  }
+  /* Bookcase columns share the full width of a row: few columns widen to fill it, more columns shrink.
+     When they get too narrow (about 14px per book) they wrap onto evenly balanced lines. */
+  function fitCase() {
+    var grids = document.querySelectorAll('.case__grid');
+    if (!grids.length) return;
+    var cols = S.db.layout.cols, places = S.db.layout.places;
+    var w = grids[0].clientWidth, gap = parseFloat(getComputedStyle(grids[0]).columnGap) || 12;
+    if (!w || window.matchMedia('(max-width: 720px)').matches) return;
+    var minW = Math.max(120, places * 14 + 14);
+    var fit = Math.max(1, Math.floor((w + gap) / (minW + gap)));
+    var lines = Math.ceil(cols / fit), perLine = Math.ceil(cols / lines);
+    Array.prototype.forEach.call(grids, function (g) { g.style.gridTemplateColumns = 'repeat(' + perLine + ',minmax(0,1fr))'; });
   }
   function restoreListScroll() {
     ['out', 'history', 'case'].forEach(function (k) { var el = document.getElementById(k === 'case' ? 'case-scroll' : 'fit-' + k); if (el && listScroll[k]) el.scrollTop = listScroll[k]; });
@@ -292,8 +305,6 @@
     for (var cc = 1; cc <= db.layout.cols; cc++) {
       colTabs += '<button type="button" class="rowtab coltab" aria-pressed="' + (ui.col === cc) + '" aria-label="Column ' + cc + '" data-act="col" data-arg="' + cc + '">Col ' + cc + '</button>';
     }
-    // Each column is wide enough for its books; a row's columns wrap onto more lines when they don't all fit.
-    var colW = Math.max(200, db.layout.places * 20 + 12);
     var shelves = rows.map(function (row) {
       var cols = '';
       for (var c = 1; c <= db.layout.cols; c++) {
@@ -319,7 +330,7 @@
       }
       return '<section class="case__row" aria-label="Row ' + row + '">' +
         '<div class="case__rowhead"><span>Row ' + row + '</span><span class="num">' + C.rowCount[row] + '/' + (db.layout.cols * db.layout.places) + '</span></div>' +
-        '<div class="case__grid" style="grid-template-columns:repeat(auto-fill,minmax(min(100%,' + colW + 'px),1fr))">' + cols + '</div></section>';
+        '<div class="case__grid" style="grid-template-columns:repeat(' + db.layout.cols + ',minmax(0,1fr))">' + cols + '</div></section>';
     }).join('');
     var legend = q
       ? '<span class="case-note">' + plural(hits, 'book') + ' match “' + esc(ui.q.trim()) + '”</span>'
