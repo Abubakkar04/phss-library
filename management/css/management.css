@@ -105,9 +105,11 @@ code { font-size: .92em; background: var(--track); padding: 1px 5px; border-radi
 
 /* ---------- Header (as in the library) ---------- */
 /* The app always fits the window: header and footer stay put, and each section scrolls inside its own box. */
-.app { height: 100vh; height: 100dvh; display: flex; overflow: hidden; }
-.app__col { flex: 1 1 auto; min-width: 0; min-height: 0; display: flex; flex-direction: column; }
-.app__col > .hdr, .app__col > .ftr { flex: none; }
+.app { height: 100vh; height: 100dvh; display: flex; flex-direction: column; overflow: hidden; }
+.app > .hdr, .app > .ftr { flex: none; }
+/* Between the header and the footer: the icon rail on the left, the page on the right. */
+.app__body { flex: 1 1 auto; min-height: 0; display: flex; position: relative; }
+.app__body > .main { min-width: 0; }
 
 /* ---------- Icon rail (left): widens over the page on hover to show the names ---------- */
 .rail { position: relative; height: 100%; width: 68px; flex: none; z-index: 30; }
@@ -154,7 +156,7 @@ code { font-size: .92em; background: var(--track); padding: 1px 5px; border-radi
 .main > * { flex: none; }
 /* The page's last block (table, list, register, settings…) takes the space left and scrolls on its own. */
 .main > :last-child { flex: 1 1 auto; min-height: 0; overflow: auto; }
-.main > p.empty:last-child { flex: 0 1 auto; }
+.main > p.empty:last-child, .main > .card:last-child { flex: 0 1 auto; }
 .main > :last-child, .list, .table-wrap { scrollbar-width: thin; scrollbar-color: color-mix(in srgb, var(--muted) 45%, transparent) transparent; }
 .main > :last-child::-webkit-scrollbar, .list::-webkit-scrollbar, .table-wrap::-webkit-scrollbar { width: 8px; height: 8px; }
 .main > :last-child::-webkit-scrollbar-thumb, .list::-webkit-scrollbar-thumb, .table-wrap::-webkit-scrollbar-thumb { background: color-mix(in srgb, var(--muted) 45%, transparent); border-radius: 999px; }
@@ -342,7 +344,7 @@ dialog.modal::backdrop { background: rgba(10, 14, 24, 0.55); }
   .rail__sep--end { margin-top: 0; }
   .rail__btn { width: 42px; height: 42px; padding: 0; justify-content: center; }
   .rail__label { display: none; }
-  .app__col { padding-bottom: calc(60px + env(safe-area-inset-bottom)); }
+  .app { padding-bottom: calc(60px + env(safe-area-inset-bottom)); }
   .toast { bottom: calc(72px + env(safe-area-inset-bottom)); }
   .main { padding-top: 12px; padding-bottom: 12px; gap: 10px; }
   .ftr .wrap { padding-top: 6px; padding-bottom: 6px; }
@@ -370,7 +372,7 @@ dialog.modal::backdrop { background: rgba(10, 14, 24, 0.55); }
   html, body { background: #fff; color: #000; }
   .hdr, .rail, .ftr, .banner, .pagehead, .bar, .seg, .note, .actions, .iconbtn, .btn, .toast { display: none !important; }
   .main { padding: 0; max-width: none; }
-  .app, .app__col, .main, .main > :last-child, .register > .table-wrap { height: auto !important; overflow: visible !important; display: block; }
+  .app, .app__body, .main, .main > :last-child, .register > .table-wrap { height: auto !important; overflow: visible !important; display: block; }
   th { position: static; }
   .print-head { display: block; font-size: 16px; text-align: center; margin-bottom: 2px; }
   .register__title { text-align: center; font-size: 18px; }

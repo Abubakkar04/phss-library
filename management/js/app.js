@@ -351,7 +351,7 @@
         ' Keep a copy in case the online records are ever lost.</span><button type="button" class="btn btn--sm btn--primary" data-act="backup">Download backup</button></div>';
     }
     var views = { dash: viewDash, emp: viewEmployees, att: viewAttendance, leave: viewLeave, nol: viewNol, rem: viewRemarks, set: viewSettings };
-    return '<div class="app">' + rail + '<div class="app__col">' +
+    return '<div class="app">' +
       '<header class="hdr"><div class="wrap hdr__in">' +
         '<div class="hdr__id"><div class="hdr__seal" aria-hidden="true">' + ICON.seal + '</div><div class="hdr__names">' +
           '<span class="ta" lang="ta">' + esc(school.nameTa) + '</span><h1 class="serif">' + esc(db.school || school.nameEn) + '</h1>' +
@@ -364,12 +364,13 @@
           '<span id="sync" class="sync sync--' + syncState + '" role="status">' + syncLabel() + '</span>' +
           '<button type="button" class="hdr__btn" data-act="lock" aria-label="Lock" data-tip="Lock">' + ICON.lock + '</button>' +
         '</nav></div></header>' +
+      '<div class="app__body">' + rail +
       '<main class="wrap main"><div class="print-head"><strong>' + esc(db.school || school.nameEn) + '</strong></div>' + banner +
         '<div class="pagehead"><h2 class="serif">' + page.name + '</h2><span class="muted">' + DAYS[dow(todayISO())] + ', ' + fmt(todayISO()) + '</span></div>' +
         views[ui.page]() +
-      '</main>' +
+      '</main></div>' +
       '<footer class="ftr"><div class="wrap"><span>PHSS Staff Records · Management only</span><span class="credit">Developed by <strong>ACS DEVELOPMENT</strong></span></div></footer>' +
-    '</div></div>';
+    '</div>';
   }
 
   function xlsxBtn(kind, label) { return '<button type="button" class="btn btn--sm" data-act="xlsx" data-arg="' + kind + '">' + ICON.xlsx + '<span>' + (label || 'Excel') + '</span></button>'; }
