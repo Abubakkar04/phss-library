@@ -198,6 +198,7 @@
         (onSettings
           ? '<a class="hdr__btn" href="#/" aria-label="Library" data-tip="Library">' + ICON.shelf + '</a>'
           : '<a class="hdr__btn" href="#/settings" aria-label="' + (isAdmin ? 'Settings' : 'Account') + '" data-tip="' + (isAdmin ? 'Settings' : 'Account') + '">' + (isAdmin ? ICON.gear : ICON.user) + '</a>') +
+        (fromApp() ? '<a class="hdr__btn" href="app/" aria-label="PHSS home" data-tip="PHSS home"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 11l9-7 9 7"/><path d="M5 10v10h5v-6h4v6h5V10"/></svg></a>' : '') +
         '<button type="button" class="hdr__btn" data-act="signout" aria-label="Sign out" data-tip="Sign out">' + ICON.signout + '</button>' +
         '<span class="hdr__me" role="img" aria-label="' + esc(user.name + ' (' + user.role + ')') + '" data-tip="' + esc(user.name + ' · ' + user.role) + '">' + esc(initials(user.name || user.username)) + '</span>' +
       '</nav>' +
@@ -209,6 +210,13 @@
       '<span class="credit">Developed by <strong>ACS DEVELOPMENT</strong></span>' +
     '</div></footer>';
   }
+  /* Opened through the PHSS phone app (its home page sets a flag)? Then show a way back to that home page. */
+  function fromApp() {
+    try { if (localStorage.getItem('phss-app') === '1') return true; } catch (e) {}
+    try { if (window.matchMedia('(display-mode: standalone)').matches) return true; } catch (e) {}
+    return /^android-app:/.test(document.referrer || '');
+  }
+
   /* ---------- Login ---------- */
   function viewLogin() {
     var school = S.db.school;
@@ -219,6 +227,7 @@
       return '<span style="height:' + [12, 14, 11, 13, 12, 14][i] + 'px;background:' + c + '"></span>';
     }).join('');
     return '<div class="login">' +
+      (fromApp() ? '<a class="login__home" href="app/"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg><span>PHSS home</span></a>' : '') +
       (school.photo
         ? '<div class="login__photo" style="background-image:url(\'' + school.photo + '\')" aria-hidden="true"></div>'
         : '<div class="login__placeholder" aria-hidden="true"><span>' + ICON.photo.replace('width="34" height="34"', 'width="20" height="20"') + 'School photo fills this background</span></div>') +

@@ -299,6 +299,13 @@
   }
   function getTheme() { try { return localStorage.getItem('phss-theme') || 'navy'; } catch (e) { return 'navy'; } }
 
+  /* Opened through the PHSS phone app (its home page sets a flag)? Then show a way back to that home page. */
+  function fromApp() {
+    try { if (localStorage.getItem('phss-app') === '1') return true; } catch (e) {}
+    try { if (window.matchMedia('(display-mode: standalone)').matches) return true; } catch (e) {}
+    return /^android-app:/.test(document.referrer || '');
+  }
+
   /* Sign-in, first set-up, and "cannot open" screens, in the library's login style. */
   function viewGate() {
     var body;
@@ -329,6 +336,7 @@
       return '<span style="height:' + [12, 14, 11, 13, 12, 14][i] + 'px;background:' + c + '"></span>';
     }).join('');
     return '<div class="login">' +
+      (fromApp() ? '<a class="login__home" href="../app/"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg><span>PHSS home</span></a>' : '') +
       (school.photo ? '<div class="login__photo" style="background-image:url(\'' + esc(school.photo) + '\')" aria-hidden="true"></div>' : '') +
       '<div class="login__card"><div class="login__shelf" aria-hidden="true">' + shelf + '</div><div class="login__body">' +
         '<div class="login__brand"><div class="login__seal" aria-hidden="true">' + ICON.seal + '</div>' +
@@ -367,6 +375,7 @@
             return '<button type="button" data-act="theme" data-arg="' + t.id + '" aria-label="Theme: ' + t.name + '" aria-pressed="' + (t.id === theme) + '"><span style="background:' + t.swatch + '"></span></button>';
           }).join('') + '</div>' +
           '<span id="sync" class="sync sync--' + syncState + '" role="status">' + syncLabel() + '</span>' +
+          (fromApp() ? '<a class="hdr__btn" href="../app/" aria-label="PHSS home" data-tip="PHSS home"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 11l9-7 9 7"/><path d="M5 10v10h5v-6h4v6h5V10"/></svg></a>' : '') +
           '<button type="button" class="hdr__btn" data-act="lock" aria-label="Lock" data-tip="Lock">' + ICON.lock + '</button>' +
         '</nav></div></header>' +
       '<div class="app__body">' + rail +

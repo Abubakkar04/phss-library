@@ -537,3 +537,7 @@ html::-webkit-scrollbar, body::-webkit-scrollbar, *::-webkit-scrollbar { display
   .box { gap: 8px; padding: 12px 14px; }
   .box h2 { font-size: 19px; }
 }
+
+/* "PHSS home" link on the sign-in screen, shown only inside the phone app. */
+.login__home { position: absolute; top: calc(14px + env(safe-area-inset-top)); left: 14px; z-index: 2; height: 40px; padding: 0 16px 0 10px; border-radius: 999px; display: inline-flex; align-items: center; gap: 4px; color: #F7F3EA; background: rgba(19,33,63,0.6); border: 1px solid rgba(247,243,234,0.3); font-size: 14px; font-weight: 600; text-decoration: none; -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); }
+.login__home:hover { background: rgba(19,33,63,0.8); }

@@ -62,6 +62,8 @@
 </main>
 <footer>Developed by <strong>ACS DEVELOPMENT</strong></footer>
 <script>
+  // Remember that the PHSS app is in use, so the Library and Staff Records show a "PHSS home" button.
+  try { localStorage.setItem('phss-app', '1'); } catch (e) {}
   if ('serviceWorker' in navigator) navigator.serviceWorker.register('../sw.js', { scope: '../' }).catch(function () {});
 </script>
 </body>
