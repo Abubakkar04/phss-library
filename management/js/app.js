@@ -266,17 +266,20 @@
   ];
 
   /* ---------- render ---------- */
+  var SCROLLERS = '.main > :last-child, .dash .list, .table-wrap';
   function render() {
     var a = document.activeElement, focusId = a && a.id, s0 = null, s1 = null;
     try { if (a && 'selectionStart' in a) { s0 = a.selectionStart; s1 = a.selectionEnd; } } catch (e) {}
-    var top = window.scrollY, key = phase === 'open' ? ui.page : phase, samePage = root.getAttribute('data-page') === key;
+    var key = phase === 'open' ? ui.page + ':' + (ui.att.tab) + ':' + (ui.leave.tab) : phase, samePage = root.getAttribute('data-page') === key;
+    // Each section scrolls in its own box; keep every box where it was when the page redraws.
+    var kept = Array.prototype.map.call(root.querySelectorAll(SCROLLERS), function (el) { return [el.scrollTop, el.scrollLeft]; });
 
     if (phase === 'open' && db) root.innerHTML = viewShell();
     else root.innerHTML = viewGate();
     root.setAttribute('data-page', key);
     document.title = (phase === 'open' ? PAGES.find(function (p) { return p.id === ui.page; }).name + ' — ' : '') + 'PHSS Staff Records';
 
-    if (samePage) window.scrollTo(0, top); else window.scrollTo(0, 0);
+    if (samePage) Array.prototype.forEach.call(root.querySelectorAll(SCROLLERS), function (el, i) { if (kept[i]) { el.scrollTop = kept[i][0]; el.scrollLeft = kept[i][1]; } });
     if (focusId) {
       var el = document.getElementById(focusId);
       if (el) { el.focus({ preventScroll: true }); try { if (s0 !== null) el.setSelectionRange(s0, s1); } catch (e) {} }
@@ -1038,7 +1041,7 @@
 
   /* ---------- actions ---------- */
   var ACT = {
-    go: function (p) { ui.page = p; ui.q = ''; render(); window.scrollTo(0, 0); },
+    go: function (p) { ui.page = p; ui.q = ''; render(); },
     lock: function () { lock(''); },
     reload: function () { location.reload(); },
     theme: function (id) { setTheme(id); render(); },
