@@ -356,6 +356,7 @@
         '<div class="hdr__id"><div class="hdr__seal" aria-hidden="true">' + ICON.seal + '</div><div class="hdr__names">' +
           '<span class="ta" lang="ta">' + esc(school.nameTa) + '</span><h1 class="serif">' + esc(db.school || school.nameEn) + '</h1>' +
           '<span class="hdr__meta"><span class="eyebrow">Staff Records</span><span aria-hidden="true">·</span><span>Management only</span></span></div></div>' +
+        (school.photo ? '<div class="hdr__photo" role="img" aria-label="School photo" style="background-image:url(\'' + esc(school.photo) + '\')"></div>' : '') +
         '<nav class="hdr__nav" aria-label="Account">' +
           '<div class="themes" role="group" aria-label="Colour theme">' + THEMES.map(function (t) {
             return '<button type="button" data-act="theme" data-arg="' + t.id + '" aria-label="Theme: ' + t.name + '" aria-pressed="' + (t.id === theme) + '"><span style="background:' + t.swatch + '"></span></button>';
@@ -1295,7 +1296,7 @@
     StaffCloud.school().then(function (r) {
       if (r && r.school) { school.nameTa = r.school.nameTa || school.nameTa; school.nameEn = r.school.nameEn || school.nameEn; }
       if (r && r.photo) school.photo = r.photo;
-      if (phase !== 'open') render();
+      render();
     });
     Secure.readOldLocal().then(function (rec) { oldLocal = rec; });
     return StaffCloud.isSetUp();
