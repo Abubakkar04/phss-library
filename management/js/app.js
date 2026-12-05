@@ -333,9 +333,14 @@
   function viewShell() {
     var page = PAGES.find(function (p) { return p.id === ui.page; });
     var theme = getTheme();
-    var tabs = PAGES.map(function (p) {
-      return '<button type="button" class="tab" role="tab" data-act="go" data-arg="' + p.id + '" aria-selected="' + (p.id === ui.page) + '">' + ICON[p.icon] + '<span>' + p.name + '</span></button>';
-    }).join('');
+    // Icon rail: Dashboard on top, the record sections in the middle, Settings at the bottom.
+    function railBtn(p) {
+      return '<button type="button" class="rail__btn" data-act="go" data-arg="' + p.id + '" aria-label="' + p.name + '" data-tip="' + p.name + '"' + (p.id === ui.page ? ' aria-current="page"' : '') + '>' + ICON[p.icon] + '</button>';
+    }
+    var rail = '<nav class="rail" aria-label="Sections">' +
+      '<div class="rail__group">' + railBtn(PAGES[0]) + '</div><span class="rail__sep" aria-hidden="true"></span>' +
+      '<div class="rail__group">' + PAGES.slice(1, -1).map(railBtn).join('') + '</div>' +
+      '<span class="rail__sep rail__sep--end" aria-hidden="true"></span><div class="rail__group rail__group--end">' + railBtn(PAGES[PAGES.length - 1]) + '</div></nav>';
     var banner = '';
     if (needsBackup()) {
       var a = backupAge();
@@ -343,7 +348,7 @@
         ' Keep a copy in case the online records are ever lost.</span><button type="button" class="btn btn--sm btn--primary" data-act="backup">Download backup</button></div>';
     }
     var views = { dash: viewDash, emp: viewEmployees, att: viewAttendance, leave: viewLeave, nol: viewNol, rem: viewRemarks, set: viewSettings };
-    return '<div class="app">' +
+    return '<div class="app">' + rail + '<div class="app__col">' +
       '<header class="hdr"><div class="wrap hdr__in">' +
         '<div class="hdr__id"><div class="hdr__seal" aria-hidden="true">' + ICON.seal + '</div><div class="hdr__names">' +
           '<span class="ta" lang="ta">' + esc(school.nameTa) + '</span><h1 class="serif">' + esc(db.school || school.nameEn) + '</h1>' +
@@ -355,13 +360,12 @@
           '<span id="sync" class="sync sync--' + syncState + '" role="status">' + syncLabel() + '</span>' +
           '<button type="button" class="hdr__btn" data-act="lock" aria-label="Lock" data-tip="Lock">' + ICON.lock + '</button>' +
         '</nav></div></header>' +
-      '<div class="tools"><div class="wrap"><nav class="tabs" role="tablist" aria-label="Sections">' + tabs + '</nav></div></div>' +
       '<main class="wrap main"><div class="print-head"><strong>' + esc(db.school || school.nameEn) + '</strong></div>' + banner +
         '<div class="pagehead"><h2 class="serif">' + page.name + '</h2><span class="muted">' + DAYS[dow(todayISO())] + ', ' + fmt(todayISO()) + '</span></div>' +
         views[ui.page]() +
       '</main>' +
       '<footer class="ftr"><div class="wrap"><span>PHSS Staff Records · Management only</span><span class="credit">Developed by <strong>ACS DEVELOPMENT</strong></span></div></footer>' +
-    '</div>';
+    '</div></div>';
   }
 
   function xlsxBtn(kind, label) { return '<button type="button" class="btn btn--sm" data-act="xlsx" data-arg="' + kind + '">' + ICON.xlsx + '<span>' + (label || 'Excel') + '</span></button>'; }
