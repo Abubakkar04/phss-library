@@ -407,8 +407,7 @@
     var d = dashData();
     if (!db.employees.length) {
       return card('Welcome', '', '<p>Start by adding the staff in <strong>Employees</strong>. Then mark attendance each day, record leave and Notes of Lesson.</p>' +
-        '<div class="row-btns"><button type="button" class="btn btn--primary" data-act="go" data-arg="emp">' + ICON.plus + '<span>Add employees</span></button>' +
-        '<button type="button" class="btn" data-act="sample-load">Load sample data to try it out</button></div>');
+        '<div class="row-btns"><button type="button" class="btn btn--primary" data-act="go" data-arg="emp">' + ICON.plus + '<span>Add employees</span></button></div>');
     }
     var tiles = STATUS.map(function (s) {
       return '<div class="tile ' + s.cls + '"><span class="tile__n num">' + d.counts[s.id] + '</span><span class="tile__l">' + s.name + '</span></div>';
@@ -791,9 +790,8 @@
       '<label class="check"><input type="checkbox" data-set="skipSundays"' + (S().skipSundays ? ' checked' : '') + '> Don\'t count Sundays in leave days</label>');
     var school = card('School', '', '<label class="field">School name (printed on the register)<input data-set="school" value="' + esc(db.school) + '"></label>');
     var danger = card('Start again with empty records', '', '<p class="muted">Deletes every employee, attendance mark, leave record, lesson note and remark, on every computer. The login stays. Download a backup first.</p><div><button type="button" class="btn btn--danger" data-act="erase">Delete all records</button></div>');
-    var sample = card('Sample data', '', db.meta.sample
-      ? '<p>Sample data is loaded. Removing it empties the records again (your settings stay).</p><div><button type="button" class="btn btn--danger" data-act="sample-clear">Remove sample data</button></div>'
-      : '<p class="muted">Fills the site with made-up staff, attendance, leave, Notes of Lesson and remarks, dated around today, to try every feature. It replaces the current records.</p><div><button type="button" class="btn" data-act="sample-load">Load sample data</button></div>');
+    // Only shown while sample data from earlier testing is still loaded, so it can be removed.
+    var sample = db.meta.sample ? card('Sample data', '', '<p>Sample data is loaded. Removing it empties the records again (your settings stay).</p><div><button type="button" class="btn btn--danger" data-act="sample-clear">Remove sample data</button></div>') : '';
     return '<div class="stack">' + imp + sample + backup + pass + leave + school + danger + '</div>';
   }
 
@@ -938,97 +936,6 @@
     closeModal(); ui = freshUi(); ui.page = 'set';
     commit(what + ': ' + plural(db.employees.length, 'employee') + '.');
   }
-  /* ---------- sample data (for trying the site) ----------
-     Made-up records dated around today, so every page and warning has something to show. */
-  function sampleData() {
-    var seed = 20261205;
-    function rnd() { seed |= 0; seed = seed + 0x6D2B79F5 | 0; var t = Math.imul(seed ^ seed >>> 15, 1 | seed); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }
-    var keep = db.settings, d = blank(); d.settings = keep; d.school = db.school; d.meta.sample = true; d.meta.lastBackup = new Date().toISOString();
-    var t = todayISO();
-    var people = [
-      ['HM01', 'K. Rajendran', 'Headmaster', '', 'Male', '9443012345', '2009-06-01', false],
-      ['PG01', 'S. Meenakshi', 'PG Assistant', 'Mathematics', 'Female', '9443023456', '2012-07-02', true],
-      ['PG02', 'R. Senthil Kumar', 'PG Assistant', 'Physics', 'Male', '9443034567', '2014-06-16', true],
-      ['PG03', 'A. Fathima', 'PG Assistant', 'Chemistry', 'Female', '9443045678', '2016-06-13', true],
-      ['PG04', 'M. Karthikeyan', 'PG Assistant', 'Computer Science', 'Male', '9443056789', '2018-06-04', true],
-      ['BT01', 'P. Lakshmi', 'BT Assistant', 'Tamil', 'Female', '9443067890', '2011-06-06', true],
-      ['BT02', 'J. Arokia Raj', 'BT Assistant', 'English', 'Male', '9443078901', '2015-06-15', true],
-      ['BT03', 'V. Saranya', 'BT Assistant', 'Science', 'Female', '9443089012', '2019-07-01', true],
-      ['BT04', 'N. Murugan', 'BT Assistant', 'Social Science', 'Male', '9443090123', '2013-06-10', true],
-      ['PET1', 'G. Prabhu', 'Physical Education Teacher', 'Physical Education', 'Male', '9443101234', '2017-06-12', false],
-      ['JA01', 'T. Revathi', 'Junior Assistant', '', 'Female', '9443112345', '2020-01-20', false],
-      ['BT05', 'C. Selvi', 'BT Assistant', 'Mathematics', 'Female', '9443123456', '2008-06-02', true]
-    ];
-    d.employees = people.map(function (p, i) {
-      return { id: 'smp' + i, staffId: p[0], name: p[1], designation: p[2], subject: p[3], gender: p[4], phone: p[5], joined: p[6], nol: p[7], left: i === 11 };
-    });
-    var E = d.employees, staff = E.filter(function (e) { return !e.left; });
-    db = d; // so the leave-day counting below uses these settings
-
-    // Leave: past, today, upcoming, an overlapping pair, and one person over the Casual Leave limit.
-    function leave(e, type, from, to, reason, extra) {
-      var l = { id: uid(), emp: E[e].id, type: type, from: from, to: to, days: countDays(from, to), reason: reason, orderNo: 'Rc.No.' + (100 + d.leaves.length) + '/' + t.slice(0, 4), sanctionedBy: 'Headmaster', created: new Date().toISOString() };
-      Object.assign(l, extra || {}); d.leaves.push(l); return l;
-    }
-    function wd(n) { var x = t, k = 0, step = n < 0 ? -1 : 1; while (k < Math.abs(n)) { x = addDays(x, step); if (dow(x) !== 0) k++; } return x; }
-    var hasCL = S().leaveTypes.some(function (x) { return x.id === 'CL'; }), CL = hasCL ? 'CL' : S().leaveTypes[0].id;
-    var ML = S().leaveTypes.some(function (x) { return x.id === 'ML'; }) ? 'ML' : CL;
-    var RH = S().leaveTypes.some(function (x) { return x.id === 'RH'; }) ? 'RH' : CL;
-    leave(2, CL, wd(-1), wd(1), 'Family function');                                // on leave today
-    leave(7, ML, wd(-3), wd(2), 'Fever, medical certificate attached');            // on leave today
-    leave(5, CL, wd(4), wd(5), 'Brother\'s wedding');                              // upcoming
-    leave(9, RH, wd(9), wd(9), 'Restricted holiday');                              // upcoming
-    leave(3, CL, wd(15), wd(17), 'Native place visit');                            // upcoming
-    leave(1, CL, wd(-30), wd(-29), 'Personal work');
-    leave(1, CL, wd(-12), wd(-12), 'Bank work');
-    var a = leave(4, CL, wd(-20), wd(-17), 'Travel');                               // overlapping pair
-    leave(4, CL, wd(-18), wd(-18), 'Personal work', { reason: 'Personal work (entered twice by mistake)' });
-    var y0 = yearStartISO(leaveYearOf(t)), from = addDays(y0, 20);                  // over the CL limit
-    if (from >= wd(-40)) from = wd(-60);
-    leave(8, CL, from, addDays(from, 10), 'Mother unwell');
-    leave(8, CL, wd(-25), wd(-22), 'Hospital visits');
-    leave(10, CL, wd(-8), wd(-8), 'Personal work');
-    leave(5, CL, wd(-36), wd(-30), 'Pilgrimage');                                   // close to the limit (with the upcoming 2 days)
-
-    // Attendance for the last six weeks (not Sundays), a few people left unmarked today.
-    for (var back = 42; back >= 0; back--) {
-      var date = addDays(t, -back);
-      if (dow(date) === 0) continue;
-      var marks = {};
-      staff.forEach(function (e, i) {
-        if (d.leaves.some(function (l) { return l.emp === e.id && l.from <= date && date <= l.to; })) return;
-        if (back === 0 && i % 4 === 3) return;
-        var r = rnd(), lateish = e.id === 'smp6' ? 0.16 : 0.03;
-        marks[e.id] = r < 0.04 ? 'A' : r < 0.04 + lateish ? 'L' : r < 0.07 + lateish ? 'H' : r < 0.10 + lateish ? 'OD' : 'P';
-      });
-      if (Object.keys(marks).length) d.attendance[date] = marks;
-    }
-
-    // Notes of Lesson for the last five weeks, this week and next week.
-    var thisWeek = mondayOf(t);
-    staff.filter(function (e) { return e.nol; }).forEach(function (e, i) {
-      for (var w = 5; w >= -1; w--) {
-        var week = addDays(thisWeek, -7 * w), due = nolDue(week), n = { id: uid(), emp: e.id, week: week, due: due, submitted: '', checked: false, checkedOn: '' };
-        var r = rnd();
-        if (w === -1) { }                                                                    // next week: pending
-        else if (w === 0) { if (r < 0.5 && due <= t) n.submitted = due; }                  // this week
-        else if (w === 1 && (i === 2 || i === 6)) { }                                       // last week: overdue
-        else { n.submitted = r < 0.75 ? addDays(due, -1) : addDays(due, 1 + Math.floor(r * 4)); }
-        if (n.submitted && w >= 2 && rnd() < 0.85) { n.checked = true; n.checkedOn = addDays(n.submitted, 2); }
-        d.nol.push(n);
-      }
-    });
-
-    d.remarks = [
-      { id: uid(), emp: 'smp1', date: addDays(t, -40), text: 'Excellent Std XII board results in Mathematics: 18 centums. Recommended for the district best-teacher list.' },
-      { id: uid(), emp: 'smp6', date: addDays(t, -9), text: 'Late several times this month. Spoke to him; bus timing changed. Review again next month.' },
-      { id: uid(), emp: 'smp4', date: addDays(t, -21), text: 'Set up the new computer lab and trained other staff on EMIS entry.' },
-      { id: uid(), emp: 'smp9', date: addDays(t, -5), text: 'Zonal sports meet: team won the kabaddi trophy.' },
-      { id: uid(), emp: 'smp8', date: addDays(t, -2), text: 'Has used more Casual Leave than allowed because of mother\'s illness. Advised to apply for Earned Leave next time.' }
-    ];
-    return d;
-  }
-
   function upgrade(d) {
     var b = blank();
     d.settings = Object.assign({}, b.settings, d.settings || {});
@@ -1181,12 +1088,6 @@
       modal('Forgot the password?', '<p>The records are locked with the password, so <b>nobody can open them without it</b>, and it cannot be reset from here.</p>' +
         '<p>If you have a backup file and remember <i>its</i> password, the person who looks after the Supabase project can clear the staff records (steps are in <code>management/README.md</code>). Then create a new login here and restore the backup.</p>',
         function () { closeModal(); }, { ok: 'OK' });
-    },
-    'sample-load': function () {
-      var empty = !db.employees.length && !db.leaves.length && !db.nol.length && !db.remarks.length;
-      function go() { var d = sampleData(); db = d; closeModal(); ui = freshUi(); commit('Sample data loaded. Look around every page.'); }
-      if (empty) return go();
-      confirmBox('Load sample data?', 'This <b>replaces all the current records</b> with made-up ones, on every computer. Download a backup first if you need the current records.', 'Replace with sample data', go);
     },
     'sample-clear': function () {
       confirmBox('Remove sample data?', 'This empties the records so you can start entering real ones. Your settings (leave types, limits, school name) stay.', 'Remove sample data', function () {
