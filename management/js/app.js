@@ -274,8 +274,13 @@
     // Each section scrolls in its own box; keep every box where it was when the page redraws.
     var kept = Array.prototype.map.call(root.querySelectorAll(SCROLLERS), function (el) { return [el.scrollTop, el.scrollLeft]; });
 
+    // Keep whatever is already typed in the sign-in / set-up form if the screen redraws (e.g. when the school photo arrives).
+    var typed = {};
+    Array.prototype.forEach.call(root.querySelectorAll('.login form input'), function (el) { if (el.name) typed[el.name] = el.value; });
+
     if (phase === 'open' && db) root.innerHTML = viewShell();
     else root.innerHTML = viewGate();
+    Array.prototype.forEach.call(root.querySelectorAll('.login form input'), function (el) { if (el.name && typed[el.name] && (!el.value || el.name === 'user')) el.value = typed[el.name]; });
     root.setAttribute('data-page', key);
     document.title = (phase === 'open' ? PAGES.find(function (p) { return p.id === ui.page; }).name + ' — ' : '') + 'PHSS Staff Records';
 

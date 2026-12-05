@@ -118,9 +118,15 @@
     saveListScroll();
     try { if (a && 'selectionStart' in a) { selStart = a.selectionStart; selEnd = a.selectionEnd; } } catch (e) {}
 
+    // Keep whatever is already typed in the sign-in / set-up form if the page redraws.
+    var typed = {};
+    Array.prototype.forEach.call(root.querySelectorAll('form[data-form="login"] input, form[data-form="setup"] input'), function (el) { if (el.id) typed[el.id] = el.value; });
+
     if (!user) { document.title = (S.needsSetup() ? 'Set up' : 'Sign in') + ' — PHSS Library'; root.innerHTML = viewLogin(); }
     else if (r === '/settings') { document.title = 'Settings — PHSS Library'; root.innerHTML = viewSettings(user); }
     else { document.title = 'PHSS Library — Reading Room'; root.innerHTML = viewLibrary(user); }
+
+    Object.keys(typed).forEach(function (id) { var el = document.getElementById(id); if (el && !el.value && typed[id]) el.value = typed[id]; });
 
     syncSlotDialog(user);
     if (user && r !== '/settings') { fitCase(); restoreListScroll(); }
@@ -158,7 +164,14 @@
     }
   }
   var resizeTimer;
-  window.addEventListener('resize', function () { clearTimeout(resizeTimer); resizeTimer = setTimeout(render, 150); });
+  // Phones fire 'resize' when the keyboard or address bar opens; that only changes the height,
+  // so redraw only when the width really changes (otherwise the sign-in form would be rebuilt mid-typing).
+  var lastWidth = window.innerWidth;
+  window.addEventListener('resize', function () {
+    if (window.innerWidth === lastWidth) return;
+    lastWidth = window.innerWidth;
+    clearTimeout(resizeTimer); resizeTimer = setTimeout(render, 150);
+  });
 
   /* ---------- shared pieces ---------- */
   function header(user, sub, flat) {
