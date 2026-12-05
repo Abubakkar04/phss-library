@@ -335,12 +335,12 @@
     var theme = getTheme();
     // Icon rail: Dashboard on top, the record sections in the middle, Settings at the bottom.
     function railBtn(p) {
-      return '<button type="button" class="rail__btn" data-act="go" data-arg="' + p.id + '" aria-label="' + p.name + '" data-tip="' + p.name + '"' + (p.id === ui.page ? ' aria-current="page"' : '') + '>' + ICON[p.icon] + '</button>';
+      return '<button type="button" class="rail__btn" data-act="go" data-arg="' + p.id + '" aria-label="' + p.name + '"' + (p.id === ui.page ? ' aria-current="page"' : '') + '>' + ICON[p.icon] + '<span class="rail__label">' + p.name + '</span></button>';
     }
-    var rail = '<nav class="rail" aria-label="Sections">' +
+    var rail = '<nav class="rail" aria-label="Sections"><div class="rail__panel">' +
       '<div class="rail__group">' + railBtn(PAGES[0]) + '</div><span class="rail__sep" aria-hidden="true"></span>' +
       '<div class="rail__group">' + PAGES.slice(1, -1).map(railBtn).join('') + '</div>' +
-      '<span class="rail__sep rail__sep--end" aria-hidden="true"></span><div class="rail__group rail__group--end">' + railBtn(PAGES[PAGES.length - 1]) + '</div></nav>';
+      '<span class="rail__sep rail__sep--end" aria-hidden="true"></span><div class="rail__group rail__group--end">' + railBtn(PAGES[PAGES.length - 1]) + '</div></div></nav>';
     var banner = '';
     if (needsBackup()) {
       var a = backupAge();
