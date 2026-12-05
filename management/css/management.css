@@ -23,6 +23,14 @@
   color-scheme: dark;
 }
 
+/* Three tones from the theme colour: header (darkest), sidebar (lifted), footer (deepest). */
+:root, [data-theme] {
+  --rail-bg: color-mix(in srgb, var(--header) 84%, #ffffff);
+  --rail-line: rgba(255,255,255,0.14);
+  --footer-bg: color-mix(in srgb, var(--header) 72%, #000000);
+}
+[data-theme="night"] { --rail-bg: #1A1E28; --footer-bg: #07080B; }
+
 * { box-sizing: border-box; }
 html, body { margin: 0; }
 body { background: var(--bg); color: var(--ink); font-family: 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif; font-size: 15px; line-height: 1.5; -webkit-font-smoothing: antialiased; }
@@ -113,18 +121,19 @@ code { font-size: .92em; background: var(--track); padding: 1px 5px; border-radi
 
 /* ---------- Icon rail (left): widens over the page on hover to show the names ---------- */
 .rail { position: relative; height: 100%; width: 68px; flex: none; z-index: 30; }
-.rail__panel { position: absolute; top: 0; left: 0; bottom: 0; width: 68px; background: var(--header); border-right: 1px solid rgba(255,255,255,0.06); display: flex; flex-direction: column; padding: 14px 12px; gap: 10px; overflow: hidden; transition: width .18s ease, box-shadow .18s ease; }
+.rail__panel { position: absolute; top: 0; left: 0; bottom: 0; width: 68px; background: var(--rail-bg); border-right: 1px solid var(--rail-line); display: flex; flex-direction: column; padding: 14px 12px; gap: 10px; overflow: hidden; transition: width .18s ease, box-shadow .18s ease; }
 .rail:hover .rail__panel, .rail:has(:focus-visible) .rail__panel { width: 240px; box-shadow: 12px 0 32px rgba(0,0,0,0.28); }
 .rail__group { display: flex; flex-direction: column; gap: 6px; }
-.rail__sep { height: 1px; background: rgba(255,255,255,0.12); flex: none; margin: 2px 0; }
+.rail__sep { height: 1px; background: var(--rail-line); flex: none; margin: 2px 0; }
 .rail__sep--end { margin-top: auto; }
 .rail__btn { width: 100%; height: 44px; border-radius: 12px; border: 1.5px solid transparent; background: transparent; color: var(--header-muted); display: flex; align-items: center; gap: 14px; padding: 0 0 0 9.5px; font-size: 15px; font-weight: 600; text-align: left; white-space: nowrap; transition: background .15s ease, color .15s ease, border-color .15s ease; }
 .rail__btn svg { width: 22px; height: 22px; flex: none; }
 .rail__label { opacity: 0; transition: opacity .12s ease; }
 .rail:hover .rail__label, .rail:has(:focus-visible) .rail__label { opacity: 1; transition-delay: .05s; }
-.rail__btn:hover { background: rgba(255,255,255,0.07); color: var(--header-ink); }
+.rail__btn { color: color-mix(in srgb, var(--header-muted) 80%, #ffffff); }
+.rail__btn:hover { background: rgba(255,255,255,0.09); color: var(--header-ink); }
 .rail__btn[aria-current="page"] { color: var(--header-ink); background: rgba(201,162,90,0.14); border-color: var(--brass); }
-.hdr { background: var(--header); color: var(--header-ink); }
+.hdr { background: var(--header); color: var(--header-ink); border-bottom: 2px solid var(--brass); position: relative; z-index: 31; }
 .hdr__in { display: flex; align-items: center; gap: 16px; padding-top: 14px; padding-bottom: 14px; }
 .hdr__id { display: flex; align-items: center; gap: 14px; min-width: 0; flex: 1 1 auto; }
 .hdr__seal { width: 54px; height: 54px; flex: none; border-radius: 50%; border: 2px solid var(--brass); display: flex; align-items: center; justify-content: center; color: var(--brass); }
@@ -169,7 +178,7 @@ code { font-size: .92em; background: var(--track); padding: 1px 5px; border-radi
 .note { margin: 0; display: flex; align-items: center; gap: 8px; padding: 8px 12px; border-radius: 12px; background: var(--soft-bg); color: var(--soft-ink); font-size: 14px; font-weight: 500; }
 .note svg { flex: none; }
 .empty { margin: 0; padding: 28px 16px; text-align: center; color: var(--muted); background: var(--surface); border: 1px dashed var(--line); border-radius: 16px; }
-.ftr { background: var(--header); color: var(--header-muted); }
+.ftr { background: var(--footer-bg); color: var(--header-muted); border-top: 1px solid rgba(255,255,255,0.08); position: relative; z-index: 31; }
 .ftr .wrap { padding-top: 10px; padding-bottom: 10px; display: flex; justify-content: space-between; align-items: center; gap: 8px; font-size: 13px; flex-wrap: wrap; }
 .credit strong { color: var(--header-ink); letter-spacing: .08em; }
 
