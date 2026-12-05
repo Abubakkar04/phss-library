@@ -606,7 +606,7 @@
       if (f.over) warn.push('<span class="badge b-bad" title="Goes past the yearly limit">Over limit</span>');
       return '<tr><td>' + empCell(l.emp) + '</td><td><span class="badge b-info">' + esc(l.type) + '</span> <span class="small">' + esc(typeById(l.type).name) + '</span></td>' +
         '<td class="num">' + fmt(l.from) + '</td><td class="num">' + fmt(l.to) + '</td><td class="num">' + num(Number(l.days) || 0) + '</td>' +
-        '<td class="wrap">' + esc(l.reason) + '</td><td class="num">' + esc(l.orderNo) + '</td><td>' + esc(l.sanctionedBy) + '</td><td>' + warn.join(' ') + '</td>' +
+        '<td class="td-wrap">' + esc(l.reason) + '</td><td class="num">' + esc(l.orderNo) + '</td><td>' + esc(l.sanctionedBy) + '</td><td>' + warn.join(' ') + '</td>' +
         '<td class="actions"><button type="button" class="iconbtn" data-act="leave-edit" data-arg="' + l.id + '" aria-label="Edit" title="Edit">' + ICON.edit + '</button>' +
         '<button type="button" class="iconbtn" data-act="leave-del" data-arg="' + l.id + '" aria-label="Delete" title="Delete">' + ICON.del + '</button></td></tr>';
     }).join('');
