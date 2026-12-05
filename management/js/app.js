@@ -21,9 +21,19 @@
   var DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
   var DESIGNATIONS = ['Headmaster', 'Assistant Headmaster', 'PG Assistant', 'BT Assistant', 'Secondary Grade Teacher', 'Physical Education Teacher', 'Physical Director', 'Computer Instructor', 'Art Teacher', 'Music Teacher', 'Vocational Instructor', 'Librarian', 'Lab Assistant', 'Junior Assistant', 'Record Clerk', 'Office Assistant', 'Watchman', 'Sweeper'];
 
+  var THEMES = [
+    { id: 'navy', name: 'Navy', swatch: '#1E3A6E' }, { id: 'forest', name: 'Forest', swatch: '#25553F' },
+    { id: 'maroon', name: 'Maroon', swatch: '#7D2639' }, { id: 'teal', name: 'Teal', swatch: '#16626B' },
+    { id: 'night', name: 'Night', swatch: '#0B0D12' }
+  ];
   var root = document.getElementById('app');
-  var db = null;           // the unlocked records; null while locked
-  var exists = false;      // are there records on this computer?
+  var school = { nameTa: 'பள்ளப்பட்டி மேல்நிலைப் பள்ளி', nameEn: 'Pallapatti Higher Secondary School', photo: null };
+  var phase = 'boot';      // boot | setup | login | open | problem
+  var problem = '';        // why the site cannot open (no internet, Supabase not set up…)
+  var db = null;           // the open records; null while locked
+  var version = 0;         // version of the records last loaded or saved
+  var account = '';        // management username
+  var oldLocal = null;     // records left in this browser by the earlier offline version
   var lockNote = '';
   var ui = freshUi();
   function freshUi() {
@@ -143,16 +153,62 @@
     return hasData && (a === null || a > BACKUP_DAYS);
   }
 
-  /* ---------- saving ---------- */
-  var saving = Promise.resolve();
+  /* ---------- saving to Supabase ----------
+     Changes are saved a moment after each click. The version number stops two computers overwriting each other. */
+  var dirty = false, saving = null, saveTimer = null, retryTimer = null, syncState = 'saved';
   function commit(message) {
     render();
     if (message) toast(message);
-    saving = saving.then(function () { if (db) return Vault.save(db); }).catch(function () {
-      toast('Could not save on this computer. Download a backup now.', true);
+    dirty = true; setSync('saving');
+    clearTimeout(saveTimer); saveTimer = setTimeout(flush, 600);
+  }
+  function flush() {
+    clearTimeout(saveTimer); clearTimeout(retryTimer);
+    if (saving) return saving.then(flush);
+    if (!dirty || !db) return Promise.resolve();
+    dirty = false; setSync('saving');
+    saving = Secure.seal(db).then(function (rec) { return StaffCloud.save(rec, version); }).then(function (v) {
+      version = v; saving = null;
+      if (dirty) { saveTimer = setTimeout(flush, 300); } else setSync('saved');
+    }, function (err) {
+      saving = null;
+      if (err && err.code === 'conflict') return reloadAfterConflict();
+      dirty = true; setSync('offline');
+      retryTimer = setTimeout(flush, 10000);
+      throw err;
     });
     return saving;
   }
+  function setSync(state) {
+    syncState = state;
+    var el = document.getElementById('sync');
+    if (el) { el.className = 'sync sync--' + state; el.innerHTML = syncLabel(); }
+  }
+  function syncLabel() {
+    return syncState === 'saved' ? ICON.cloud + '<span>Saved</span>' : syncState === 'saving' ? ICON.cloud + '<span>Saving…</span>' : ICON.warn + '<span>Not saved · retrying</span>';
+  }
+  /* Somebody saved from another computer at the same moment: show their version. */
+  function reloadAfterConflict() {
+    return fetchLatest().then(function () {
+      toast('The records were changed on another computer at the same time. Their version is shown now; please make your last change again.', true);
+    });
+  }
+  function fetchLatest() {
+    return StaffCloud.load().then(function (row) {
+      if (!row) return;
+      return Secure.readCurrent(row.vault).then(function (data) {
+        db = upgrade(data); version = row.version; dirty = false; setSync('saved'); render();
+      }, function () { lock('The password was changed on another computer. Sign in with the new password.'); });
+    });
+  }
+  /* Pick up changes made on another computer while this one sits open. */
+  setInterval(function () {
+    if (!db || dirty || saving || dlg || document.hidden) return;
+    StaffCloud.version().then(function (v) {
+      if (db && !dirty && !saving && !dlg && v > version) fetchLatest().then(function () { toast('Updated with changes from another computer.'); });
+    }).catch(function () {});
+  }, 45000);
+  window.addEventListener('beforeunload', function (ev) { if (dirty || saving) { ev.preventDefault(); ev.returnValue = ''; } });
 
   /* ---------- auto-lock ---------- */
   var lastActive = Date.now();
@@ -162,10 +218,18 @@
   setInterval(function () {
     if (db && Date.now() - lastActive > LOCK_MINUTES * 60000) lock('Locked after ' + LOCK_MINUTES + ' minutes without use.');
   }, 10000);
+  var locking = false;
   function lock(note) {
-    closeModal();
-    return saving.then(function () {
-      Vault.lock(); db = null; lockNote = note || ''; ui = freshUi(); render();
+    if (locking) return Promise.resolve();
+    locking = true; closeModal(); clearTimeout(saveTimer);
+    return flush().catch(function () {}).then(function () {
+      var lost = dirty;
+      return StaffCloud.signOut().then(function () {
+        clearTimeout(saveTimer); clearTimeout(retryTimer);
+        Secure.forget(); db = null; version = 0; dirty = false; setSync('saved');
+        phase = 'login'; lockNote = (note || '') + (lost ? ' Some changes could not be saved because there was no connection.' : '');
+        ui = freshUi(); locking = false; render();
+      });
     });
   }
 
@@ -180,6 +244,8 @@
     rem: svg('<path d="M4 5h16v11H9l-5 4z"/><path d="M8 9.5h8M8 12.5h5"/>'),
     set: svg('<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/>'),
     lock: svg('<rect x="4.5" y="10.5" width="15" height="10" rx="2"/><path d="M8 10.5V7a4 4 0 0 1 8 0v3.5"/>'),
+    cloud: svg('<path d="M7 18h10a4 4 0 0 0 .6-8 6 6 0 0 0-11.5 1.5A3.3 3.3 0 0 0 7 18z"/>', 16),
+    seal: svg('<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c0-3.6 2.9-6 6.5-6s6.5 2.4 6.5 6"/><path d="M16 4.5a3.5 3.5 0 0 1 0 7M18 14c2.2.6 3.5 2.8 3.5 6"/>', 28),
     xlsx: svg('<path d="M12 4v11M7 10l5 5 5-5M5 20h14"/>', 16),
     plus: svg('<path d="M12 5v14M5 12h14"/>', 16),
     print: svg('<path d="M7 9V3h10v6"/><rect x="3" y="9" width="18" height="8" rx="2"/><path d="M7 14h10v7H7z"/>', 16),
@@ -203,78 +269,99 @@
   function render() {
     var a = document.activeElement, focusId = a && a.id, s0 = null, s1 = null;
     try { if (a && 'selectionStart' in a) { s0 = a.selectionStart; s1 = a.selectionEnd; } } catch (e) {}
-    var scroller = document.querySelector('.main'), top = scroller ? scroller.scrollTop : 0, samePage = root.getAttribute('data-page') === (db ? ui.page : 'lock');
+    var top = window.scrollY, key = phase === 'open' ? ui.page : phase, samePage = root.getAttribute('data-page') === key;
 
-    if (!Vault.supported()) root.innerHTML = viewUnsupported();
-    else if (!db) root.innerHTML = viewLock();
-    else root.innerHTML = viewShell();
-    root.setAttribute('data-page', db ? ui.page : 'lock');
-    document.title = (db ? PAGES.find(function (p) { return p.id === ui.page; }).name + ' — ' : '') + 'PHSS Staff Records';
+    if (phase === 'open' && db) root.innerHTML = viewShell();
+    else root.innerHTML = viewGate();
+    root.setAttribute('data-page', key);
+    document.title = (phase === 'open' ? PAGES.find(function (p) { return p.id === ui.page; }).name + ' — ' : '') + 'PHSS Staff Records';
 
-    var sc = document.querySelector('.main');
-    if (sc && samePage) sc.scrollTop = top;
+    if (samePage) window.scrollTo(0, top); else window.scrollTo(0, 0);
     if (focusId) {
       var el = document.getElementById(focusId);
       if (el) { el.focus({ preventScroll: true }); try { if (s0 !== null) el.setSelectionRange(s0, s1); } catch (e) {} }
-    } else if (!db) {
-      var pw = document.getElementById('lock-pass'); if (pw) pw.focus();
+    } else if (phase !== 'open') {
+      var first = document.querySelector('.login input:not([type=hidden])'); if (first) first.focus();
     }
   }
 
-  function viewUnsupported() {
-    return '<div class="lock"><div class="lock__card"><h1 class="serif">PHSS Staff Records</h1>' +
-      '<p>This browser cannot keep the records safely. Please open this page in a current version of Chrome, Edge or Firefox.</p></div></div>';
+  function setTheme(id) {
+    try { localStorage.setItem('phss-theme', id); } catch (e) {}
+    document.documentElement.setAttribute('data-theme', id);
   }
+  function getTheme() { try { return localStorage.getItem('phss-theme') || 'navy'; } catch (e) { return 'navy'; } }
 
-  function viewLock() {
+  /* Sign-in, first set-up, and "cannot open" screens, in the library's login style. */
+  function viewGate() {
     var body;
-    if (!exists) {
-      body = '<p class="lock__lead">Set a management password to start. The records are kept <strong>only on this computer</strong>, locked with this password.</p>' +
+    if (phase === 'boot') body = '<p class="login__lead" role="status">Connecting…</p>';
+    else if (phase === 'problem') body = '<div class="login__problem">' + problem + '</div><button type="button" class="btn btn--primary btn--block" data-act="reload">Try again</button>';
+    else if (phase === 'setup') {
+      body = '<p class="login__first">Welcome! Create the <strong>management login</strong>. Everyone in management will use it.</p>' +
         '<form data-form="setup" novalidate>' +
-          '<label class="field">New password<input id="lock-pass" name="pass" type="password" autocomplete="new-password" required></label>' +
+          '<label class="field">Username<input id="gate-user" name="user" type="text" autocomplete="username" autocapitalize="none" spellcheck="false" value="management" required></label>' +
+          '<label class="field">Password<input name="pass" type="password" autocomplete="new-password" required></label>' +
           '<label class="field">Password again<input name="again" type="password" autocomplete="new-password" required></label>' +
-          '<p class="hint">At least 8 characters. <strong>Write it down somewhere safe:</strong> if it is forgotten, the records cannot be opened. Only a backup and its password can bring them back.</p>' +
+          '<p class="hint">At least 8 characters. <strong>Write it down somewhere safe.</strong> The records are locked with it, so if it is forgotten they cannot be opened by anyone.</p>' +
           '<p class="err" role="alert" hidden></p>' +
           '<button type="submit" class="btn btn--primary btn--block">Create and open</button>' +
-        '</form>' +
-        '<div class="lock__alt"><span>Moving from another computer?</span><button type="button" class="btn btn--ghost" data-act="restore-start">Restore a backup</button></div>';
+        '</form>';
     } else {
-      body = (lockNote ? '<p class="note">' + ICON.lock + '<span>' + esc(lockNote) + '</span></p>' : '') +
-        '<form data-form="unlock" novalidate>' +
-          '<label class="field">Management password<input id="lock-pass" name="pass" type="password" autocomplete="current-password" required></label>' +
+      var saved = ''; try { saved = localStorage.getItem('phss-mgmt-user') || ''; } catch (e) {}
+      body = (lockNote ? '<p class="login__first">' + esc(lockNote) + '</p>' : '') +
+        '<form data-form="login" novalidate>' +
+          '<label class="field">Username<input id="gate-user" name="user" type="text" autocomplete="username" autocapitalize="none" spellcheck="false" value="' + esc(saved || 'management') + '" required></label>' +
+          '<label class="field">Password<input id="gate-pass" name="pass" type="password" autocomplete="current-password" required></label>' +
           '<p class="err" role="alert" hidden></p>' +
-          '<button type="submit" class="btn btn--primary btn--block">Unlock</button>' +
-        '</form>' +
-        '<div class="lock__alt"><button type="button" class="btn btn--ghost" data-act="forgot">Forgot the password?</button></div>';
+          '<button type="submit" class="btn btn--primary btn--block">Open staff records</button>' +
+          '<p class="login__help"><button type="button" class="linkbtn" data-act="forgot">Forgot the password?</button></p>' +
+        '</form>';
     }
-    return '<div class="lock"><div class="lock__card">' +
-      '<div class="lock__seal" aria-hidden="true">' + svg('<rect x="4.5" y="10.5" width="15" height="10" rx="2"/><path d="M8 10.5V7a4 4 0 0 1 8 0v3.5"/>', 28) + '</div>' +
-      '<span class="eyebrow">Management only</span>' +
-      '<h1 class="serif">PHSS Staff Records</h1>' + body +
-      '</div><p class="lock__foot">Locks itself after ' + LOCK_MINUTES + ' minutes without use.</p></div>';
+    var shelf = ['#7A2E2E', '#2F5D50', '#284B7A', '#8A5A12', '#5B3A6E', '#1B5E66'].map(function (c, i) {
+      return '<span style="height:' + [12, 14, 11, 13, 12, 14][i] + 'px;background:' + c + '"></span>';
+    }).join('');
+    return '<div class="login">' +
+      (school.photo ? '<div class="login__photo" style="background-image:url(\'' + esc(school.photo) + '\')" aria-hidden="true"></div>' : '') +
+      '<div class="login__card"><div class="login__shelf" aria-hidden="true">' + shelf + '</div><div class="login__body">' +
+        '<div class="login__brand"><div class="login__seal" aria-hidden="true">' + ICON.seal + '</div>' +
+          '<span class="ta" lang="ta">' + esc(school.nameTa) + '</span><h1 class="serif">' + esc(school.nameEn) + '</h1>' +
+          '<span class="eyebrow">Staff Records · Management only</span></div>' + body +
+      '</div></div>' +
+      '<footer>Locks itself after ' + LOCK_MINUTES + ' minutes without use · Developed by <strong>ACS DEVELOPMENT</strong></footer></div>';
   }
 
   function viewShell() {
     var page = PAGES.find(function (p) { return p.id === ui.page; });
-    var nav = PAGES.map(function (p) {
-      return '<button type="button" class="nav__item" data-act="go" data-arg="' + p.id + '"' + (p.id === ui.page ? ' aria-current="page"' : '') + '>' + ICON[p.icon] + '<span>' + p.name + '</span></button>';
+    var theme = getTheme();
+    var tabs = PAGES.map(function (p) {
+      return '<button type="button" class="tab" role="tab" data-act="go" data-arg="' + p.id + '" aria-selected="' + (p.id === ui.page) + '">' + ICON[p.icon] + '<span>' + p.name + '</span></button>';
     }).join('');
     var banner = '';
     if (needsBackup()) {
       var a = backupAge();
-      banner = '<div class="banner" role="note">' + ICON.warn + '<span>' + (a === null ? 'No backup has been made yet.' : 'The last backup was ' + plural(a, 'day') + ' ago.') +
-        ' If this computer fails, records since then are lost.</span><button type="button" class="btn btn--sm btn--primary" data-act="backup">Download backup</button></div>';
+      banner = '<div class="banner" role="note">' + ICON.warn + '<span>' + (a === null ? 'No backup file has been downloaded yet.' : 'The last backup file was downloaded ' + plural(a, 'day') + ' ago.') +
+        ' Keep a copy in case the online records are ever lost.</span><button type="button" class="btn btn--sm btn--primary" data-act="backup">Download backup</button></div>';
     }
     var views = { dash: viewDash, emp: viewEmployees, att: viewAttendance, leave: viewLeave, nol: viewNol, rem: viewRemarks, set: viewSettings };
-    return '<div class="shell">' +
-      '<aside class="side"><div class="side__brand"><span class="eyebrow">Management only</span><strong class="serif">PHSS Staff Records</strong></div>' +
-        '<nav class="nav" aria-label="Sections">' + nav + '</nav>' +
-        '<button type="button" class="nav__item nav__lock" data-act="lock">' + ICON.lock + '<span>Lock now</span></button>' +
-      '</aside>' +
-      '<main class="main"><div class="print-head"><strong>' + esc(db.school) + '</strong></div>' + banner +
-        '<header class="top"><h1 class="serif">' + page.name + '</h1><span class="muted top__date">' + DAYS[dow(todayISO())] + ', ' + fmt(todayISO()) + '</span></header>' +
+    return '<div class="app">' +
+      '<header class="hdr"><div class="wrap hdr__in">' +
+        '<div class="hdr__id"><div class="hdr__seal" aria-hidden="true">' + ICON.seal + '</div><div class="hdr__names">' +
+          '<span class="ta" lang="ta">' + esc(school.nameTa) + '</span><h1 class="serif">' + esc(db.school || school.nameEn) + '</h1>' +
+          '<span class="hdr__meta"><span class="eyebrow">Staff Records</span><span aria-hidden="true">·</span><span>Management only</span></span></div></div>' +
+        '<nav class="hdr__nav" aria-label="Account">' +
+          '<div class="themes" role="group" aria-label="Colour theme">' + THEMES.map(function (t) {
+            return '<button type="button" data-act="theme" data-arg="' + t.id + '" aria-label="Theme: ' + t.name + '" aria-pressed="' + (t.id === theme) + '"><span style="background:' + t.swatch + '"></span></button>';
+          }).join('') + '</div>' +
+          '<span id="sync" class="sync sync--' + syncState + '" role="status">' + syncLabel() + '</span>' +
+          '<button type="button" class="hdr__btn" data-act="lock" aria-label="Lock" data-tip="Lock">' + ICON.lock + '</button>' +
+        '</nav></div></header>' +
+      '<div class="tools"><div class="wrap"><nav class="tabs" role="tablist" aria-label="Sections">' + tabs + '</nav></div></div>' +
+      '<main class="wrap main"><div class="print-head"><strong>' + esc(db.school || school.nameEn) + '</strong></div>' + banner +
+        '<div class="pagehead"><h2 class="serif">' + page.name + '</h2><span class="muted">' + DAYS[dow(todayISO())] + ', ' + fmt(todayISO()) + '</span></div>' +
         views[ui.page]() +
-      '</main></div>';
+      '</main>' +
+      '<footer class="ftr"><div class="wrap"><span>PHSS Staff Records · Management only</span><span class="credit">Developed by <strong>ACS DEVELOPMENT</strong></span></div></footer>' +
+    '</div>';
   }
 
   function xlsxBtn(kind, label) { return '<button type="button" class="btn btn--sm" data-act="xlsx" data-arg="' + kind + '">' + ICON.xlsx + '<span>' + (label || 'Excel') + '</span></button>'; }
@@ -661,18 +748,22 @@
   function viewSettings() {
     var a = backupAge();
     var backup = card('Backup and restore', '',
-      '<p>' + (db.meta.lastBackup ? 'Last backup: <b>' + fmt(db.meta.lastBackup.slice(0, 10)) + '</b> (' + (a === 0 ? 'today' : plural(a, 'day') + ' ago') + ').' : '<b>No backup yet.</b>') +
-      ' A reminder shows when the last backup is more than ' + BACKUP_DAYS + ' days old.</p>' +
-      '<p class="muted small">The backup file is locked with the password in use when it is made. Keep it on a pen drive or in Google Drive. To restore it you need that password.</p>' +
+      '<p>The records are saved online automatically. A backup file is an extra copy, in case the online records are ever lost. ' +
+      (db.meta.lastBackup ? 'Last backup file: <b>' + fmt(db.meta.lastBackup.slice(0, 10)) + '</b> (' + (a === 0 ? 'today' : plural(a, 'day') + ' ago') + ').' : '<b>No backup file yet.</b>') + '</p>' +
+      '<p class="muted small">The file is locked with the password in use when it is made; restoring it needs that password. A reminder shows when the last one is more than ' + BACKUP_DAYS + ' days old.</p>' +
       '<div class="row-btns"><button type="button" class="btn btn--primary" data-act="backup">' + ICON.xlsx + '<span>Download backup</span></button>' +
       '<button type="button" class="btn" data-act="restore-start">Restore from a backup</button></div>');
-    var pass = card('Management password', '',
+    var pass = card('Management login', '',
+      '<p class="muted">Signed in as <b>' + esc(account) + '</b>. Changing the password changes it on every computer.</p>' +
       '<form data-form="password" class="stack" novalidate>' +
         '<label class="field">Current password<input name="current" type="password" autocomplete="current-password" required></label>' +
         '<div class="grid2f"><label class="field">New password<input name="next" type="password" autocomplete="new-password" required></label>' +
         '<label class="field">New password again<input name="again" type="password" autocomplete="new-password" required></label></div>' +
-        '<p class="hint">Backups made before the change still open with the old password.</p>' +
+        '<p class="hint">Backup files made before the change still open with the old password.</p>' +
         '<div><button type="submit" class="btn btn--primary">Change password</button></div></form>');
+    var imp = oldLocal ? card('Records kept on this computer', '',
+      '<p>This computer still has records from the earlier offline version of this site. You can bring them into the online records.</p>' +
+      '<div><button type="button" class="btn btn--primary" data-act="import-old">Bring them over</button></div>') : '';
     var types = S().leaveTypes.map(function (t, i) {
       var inUse = db.leaves.some(function (l) { return l.type === t.id; });
       return '<tr><td><input class="cell" data-lt="' + i + ':id" value="' + esc(t.id) + '" maxlength="6" aria-label="Code"' + (inUse ? ' disabled title="In use by leave records"' : '') + '></td>' +
@@ -688,8 +779,8 @@
       '</div>' +
       '<label class="check"><input type="checkbox" data-set="skipSundays"' + (S().skipSundays ? ' checked' : '') + '> Don\'t count Sundays in leave days</label>');
     var school = card('School', '', '<label class="field">School name (printed on the register)<input data-set="school" value="' + esc(db.school) + '"></label>');
-    var danger = card('Erase everything', '', '<p class="muted">Deletes all records from this computer. Download a backup first.</p><button type="button" class="btn btn--danger" data-act="erase">Erase all records</button>');
-    return '<div class="stack">' + backup + pass + leave + school + danger + '</div>';
+    var danger = card('Start again with empty records', '', '<p class="muted">Deletes every employee, attendance mark, leave record, lesson note and remark, on every computer. The login stays. Download a backup first.</p><div><button type="button" class="btn btn--danger" data-act="erase">Delete all records</button></div>');
+    return '<div class="stack">' + imp + backup + pass + leave + school + danger + '</div>';
   }
 
   /* ---------- Excel downloads ---------- */
@@ -805,33 +896,33 @@
   }
   function doBackup() {
     db.meta.lastBackup = new Date().toISOString();
-    Vault.backup(db).then(function (text) {
-      downloadText('phss-staff-backup-' + todayISO() + '.phss', text);
-      commit('Backup downloaded. Keep it somewhere safe.');
+    Secure.seal(db).then(function (rec) {
+      downloadText('phss-staff-backup-' + todayISO() + '.phss', JSON.stringify(rec));
+      commit('Backup downloaded. Keep it on a pen drive or in Google Drive.');
     }, function () { toast('Could not make the backup.', true); });
   }
   function restoreStart() {
     modal('Restore from a backup',
-      '<p class="muted">' + (db ? 'This replaces <b>all</b> the records on this computer with the ones in the backup. Your current password stays the same.' : 'The records from the backup are opened on this computer, and the backup\'s password becomes the password here.') + '</p>' +
+      '<p class="muted">This replaces <b>all</b> the online records with the ones in the backup, on every computer. The login and password stay the same.</p>' +
       '<label class="field">Backup file<input name="file" type="file" accept=".phss,.json,application/json" required></label>' +
       '<label class="field">Password of that backup<input name="pass" type="password" autocomplete="off" required></label>',
       function (d, form) {
         var f = form.querySelector('input[type=file]').files[0];
         if (!f) return 'Choose the backup file.';
         if (!d.pass) return 'Enter the backup\'s password.';
-        return f.text().then(function (text) { return Vault.readBackup(text, d.pass); }).then(function (data) {
-          if (!data || !Array.isArray(data.employees)) throw new Error('not-a-backup');
-          data = upgrade(data);
-          if (db) {
-            db = data; db.meta.lastBackup = db.meta.lastBackup || null;
-            closeModal(); ui = freshUi(); commit('Backup restored: ' + plural(db.employees.length, 'employee') + '.');
-          } else {
-            return Vault.create(d.pass, data).then(function () { exists = true; db = data; closeModal(); Vault.persist(); render(); toast('Backup restored. Use the backup\'s password from now on.'); });
-          }
+        return f.text().then(function (text) { return Secure.readBackup(text, d.pass); }).then(function (data) {
+          replaceAll(data, 'Backup restored');
         }).catch(function (err) {
           return err && err.message === 'wrong-password' ? 'That password does not open this backup.' : 'This file is not a PHSS Staff Records backup.';
         });
-      }, { ok: 'Restore', danger: !!db });
+      }, { ok: 'Restore', danger: true });
+  }
+  function replaceAll(data, what) {
+    if (!data || !Array.isArray(data.employees)) throw new Error('not-a-backup');
+    var last = db.meta.lastBackup;
+    db = upgrade(data); db.meta.lastBackup = db.meta.lastBackup || last;
+    closeModal(); ui = freshUi(); ui.page = 'set';
+    commit(what + ': ' + plural(db.employees.length, 'employee') + '.');
   }
   function upgrade(d) {
     var b = blank();
@@ -845,8 +936,18 @@
 
   /* ---------- actions ---------- */
   var ACT = {
-    go: function (p) { ui.page = p; ui.q = ''; render(); var m = document.querySelector('.main'); if (m) m.scrollTop = 0; },
+    go: function (p) { ui.page = p; ui.q = ''; render(); window.scrollTo(0, 0); },
     lock: function () { lock(''); },
+    reload: function () { location.reload(); },
+    theme: function (id) { setTheme(id); render(); },
+    'import-old': function () {
+      modal('Bring over the records from this computer', '<p class="muted">Enter the password those records were locked with (the one used on the old offline version). They replace the online records.</p>' +
+        '<label class="field">Old password<input name="pass" type="password" autocomplete="off" required></label>', function (d) {
+          if (!d.pass) return 'Enter the old password.';
+          return Secure.readBackup(oldLocal, d.pass).then(function (data) { replaceAll(data, 'Brought over'); },
+            function () { return 'That password does not open the records on this computer.'; });
+        }, { ok: 'Bring them over', danger: true });
+    },
     'att-today': function () { ui.page = 'att'; ui.att.tab = 'day'; ui.att.date = todayISO(); render(); },
     xlsx: function (kind) {
       var x = XL[kind](); if (!x) return;
@@ -963,21 +1064,18 @@
     },
     'lt-del': function (i) { S().leaveTypes.splice(+i, 1); commit('Leave type removed'); },
     erase: function () {
-      modal('Erase all records?', '<p>This deletes every employee, attendance mark, leave record, lesson note and remark from this computer. It cannot be undone, except from a backup.</p>' +
-        '<label class="field">Type <b>ERASE</b> to confirm<input name="word" autocomplete="off"></label>', function (d) {
-          if ((d.word || '').trim().toUpperCase() !== 'ERASE') return 'Type ERASE to confirm.';
-          closeModal();
-          return Vault.erase().then(function () { db = null; exists = false; lockNote = ''; ui = freshUi(); render(); toast('All records erased.'); });
-        }, { ok: 'Erase everything', danger: true });
+      modal('Delete all records?', '<p>This deletes every employee, attendance mark, leave record, lesson note and remark, on every computer. It cannot be undone, except from a backup file.</p>' +
+        '<label class="field">Type <b>DELETE</b> to confirm<input name="word" autocomplete="off"></label>', function (d) {
+          if ((d.word || '').trim().toUpperCase() !== 'DELETE') return 'Type DELETE to confirm.';
+          var keep = { school: db.school, settings: db.settings };
+          db = blank(); db.school = keep.school; db.settings = keep.settings;
+          closeModal(); ui = freshUi(); commit('All records deleted.');
+        }, { ok: 'Delete everything', danger: true });
     },
     forgot: function () {
-      modal('Forgot the password?', '<p>The records are locked with the password, so <b>they cannot be opened without it</b>. Nobody can reset it.</p>' +
-        '<p>If you have a backup and remember <i>its</i> password, you can erase the records here and restore that backup.</p>' +
-        '<label class="field">Type <b>ERASE</b> to delete the locked records on this computer<input name="word" autocomplete="off"></label>', function (d) {
-          if ((d.word || '').trim().toUpperCase() !== 'ERASE') return 'Type ERASE to confirm.';
-          closeModal();
-          return Vault.erase().then(function () { exists = false; lockNote = ''; render(); toast('Erased. Set a new password, or restore a backup.'); });
-        }, { ok: 'Erase and start again', danger: true });
+      modal('Forgot the password?', '<p>The records are locked with the password, so <b>nobody can open them without it</b>, and it cannot be reset from here.</p>' +
+        '<p>If you have a backup file and remember <i>its</i> password, the person who looks after the Supabase project can clear the staff records (steps are in <code>management/README.md</code>). Then create a new login here and restore the backup.</p>',
+        function () { closeModal(); }, { ok: 'OK' });
     },
     'modal-close': closeModal
   };
@@ -1102,36 +1200,88 @@
       return;
     }
     if (kind === 'setup') {
-      if (!d.pass || d.pass.length < 8) return formError(form, 'Use at least 8 characters.');
+      var user = (d.user || '').trim().toLowerCase();
+      if (!/^[a-z0-9._-]{3,30}$/.test(user)) return formError(form, 'Use 3–30 letters or numbers for the username.');
+      if (!d.pass || d.pass.length < 8) return formError(form, 'Use at least 8 characters for the password.');
       if (d.pass !== d.again) return formError(form, 'The two passwords do not match.');
-      busy(form, true);
-      Vault.create(d.pass, blank()).then(function () {
-        exists = true; db = blank(); Vault.persist(); lastActive = Date.now(); render(); toast('Ready. Add your staff in Employees.');
-      }, function () { busy(form, false); formError(form, 'Could not save on this computer.'); });
+      busy(form, true); formError(form, '');
+      Secure.signInSecret(user, d.pass).then(function (secret) { return StaffCloud.create(user, secret); }).then(function () {
+        return Secure.start(d.pass);
+      }).then(function () {
+        account = user; remember(user);
+        db = blank(); version = 0; phase = 'open'; lastActive = Date.now(); dirty = true;
+        return flush();
+      }).then(function () { render(); toast('Ready. Add your staff in Employees.'); }, function (err) {
+        busy(form, false); formError(form, err.message || 'Could not set up.');
+        if (err.code === 'taken') { phase = 'login'; render(); }
+      });
       return;
     }
-    if (kind === 'unlock') {
-      if (!d.pass) return formError(form, 'Enter the password.');
-      busy(form, true);
-      Vault.unlock(d.pass).then(function (data) {
-        db = upgrade(data); lockNote = ''; lastActive = Date.now(); Vault.persist(); render();
+    if (kind === 'login') {
+      var u = (d.user || '').trim().toLowerCase();
+      if (!u || !d.pass) return formError(form, 'Enter the username and password.');
+      busy(form, true); formError(form, '');
+      Secure.signInSecret(u, d.pass).then(function (secret) { return StaffCloud.signIn(u, secret); }).then(function () {
+        return StaffCloud.load();
+      }).then(function (row) {
+        if (!row) return Secure.start(d.pass).then(function () { db = blank(); version = 0; dirty = true; return flush(); });
+        return Secure.unlock(d.pass, row.vault).then(function (data) { db = upgrade(data); version = row.version; });
+      }).then(function () {
+        account = u; remember(u); lockNote = ''; phase = 'open'; lastActive = Date.now(); setSync('saved'); render();
       }, function (err) {
-        busy(form, false); formError(form, err && err.message === 'wrong-password' ? 'That password is not right.' : 'Could not open the records.');
-        var i = form.querySelector('input'); i.value = ''; i.focus();
+        StaffCloud.signOut(); Secure.forget(); db = null;
+        busy(form, false);
+        formError(form, err.message === 'wrong-password' ? 'Signed in, but this password does not open the records. Was it changed on another computer?' : (err.message || 'Could not sign in.'));
+        var pw = form.querySelector('input[name=pass]'); pw.value = ''; pw.focus();
       });
       return;
     }
     if (kind === 'password') {
       if (!d.next || d.next.length < 8) return toast('Use at least 8 characters for the new password.', true);
       if (d.next !== d.again) return toast('The two new passwords do not match.', true);
-      saving.then(function () { return Vault.changePassword(d.current, d.next, db); }).then(function () {
-        form.reset(); toast('Password changed. Download a new backup, since old backups keep the old password.');
-      }, function (err) { toast(err && err.message === 'wrong-password' ? 'The current password is not right.' : 'Could not change the password.', true); });
+      var btn = form.querySelector('button[type=submit]'); btn.disabled = true;
+      var old = null, rekeyed = false;
+      Secure.signInSecret(account, d.current).then(function (secret) { return StaffCloud.signIn(account, secret); }).catch(function (err) {
+        if (err.code === 'bad-login') err.message = 'The current password is not right.'; throw err;
+      }).then(flush).then(function () {
+        old = Secure.snapshot();
+        return Secure.start(d.next).then(function () { return Secure.seal(db); }).then(function (rec) { return StaffCloud.save(rec, version); }).then(function (v) {
+          version = v; rekeyed = true;
+          return Secure.signInSecret(account, d.next).then(StaffCloud.changeSecret);
+        }).catch(function (err) {
+          // Put the records back under the old password so the login and the records still match.
+          Secure.restore(old);
+          if (!rekeyed) throw err;
+          return Secure.seal(db).then(function (rec) { return StaffCloud.save(rec, version); }).then(function (v2) { version = v2; throw err; });
+        });
+      }).then(function () {
+        form.reset(); btn.disabled = false;
+        toast('Password changed. Download a new backup: old backup files keep the old password.');
+      }, function (err) {
+        btn.disabled = false;
+        toast(err && err.message ? err.message : 'Could not change the password.', true);
+      });
     }
   });
   function busy(form, on) { var b = form.querySelector('button[type=submit]'); if (b) { b.disabled = on; b.setAttribute('aria-busy', on); } }
 
+  function remember(u) { try { localStorage.setItem('phss-mgmt-user', u); } catch (e) {} }
+
   /* ---------- start ---------- */
-  if (!Vault.supported()) { render(); return; }
-  Vault.exists().then(function (yes) { exists = yes; render(); }, function () { exists = false; render(); });
+  function fail(html) { phase = 'problem'; problem = html; render(); }
+  if (!Secure.supported()) { fail('<p>This browser cannot keep the records safely. Please use a current version of Chrome, Edge or Firefox.</p>'); return; }
+  if (!StaffCloud.configured()) { fail('<p>The Supabase project is not connected. Fill in <code>js/config.js</code> (the same settings the library uses).</p>'); return; }
+  render();
+  StaffCloud.init().then(function () {
+    StaffCloud.school().then(function (r) {
+      if (r && r.school) { school.nameTa = r.school.nameTa || school.nameTa; school.nameEn = r.school.nameEn || school.nameEn; }
+      if (r && r.photo) school.photo = r.photo;
+      if (phase !== 'open') render();
+    });
+    Secure.readOldLocal().then(function (rec) { oldLocal = rec; });
+    return StaffCloud.isSetUp();
+  }).then(function (yes) { phase = yes ? 'login' : 'setup'; render(); }, function (err) {
+    if (err && err.code === 'no-schema') fail('<p><b>The staff tables are not in Supabase yet.</b></p><p>In the Supabase project open <b>SQL Editor › New query</b>, paste all of <code>supabase/management-schema.sql</code> and click <b>Run</b>. Then try again.</p>');
+    else fail('<p>' + esc(err && err.message || 'Could not connect.') + '</p>');
+  });
 })();
