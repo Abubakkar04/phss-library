@@ -794,7 +794,9 @@
     var danger = card('Start again with empty records', '', '<p class="muted">Deletes every employee, attendance mark, leave record, lesson note and remark, on every computer. The login stays. Download a backup first.</p><div><button type="button" class="btn btn--danger" data-act="erase">Delete all records</button></div>');
     // Only shown while sample data from earlier testing is still loaded, so it can be removed.
     var sample = db.meta.sample ? card('Sample data', '', '<p>Sample data is loaded. Removing it empties the records again (your settings stay).</p><div><button type="button" class="btn btn--danger" data-act="sample-clear">Remove sample data</button></div>') : '';
-    return '<div class="stack">' + imp + sample + backup + pass + leave + school + danger + '</div>';
+    // On phones the footer is hidden, so the credit shows here instead.
+    var credit = '<p class="credit-m">PHSS Staff Records · Management only<br>Developed by <strong>ACS DEVELOPMENT</strong></p>';
+    return '<div class="stack">' + imp + sample + backup + pass + leave + school + danger + credit + '</div>';
   }
 
   /* ---------- Excel downloads ---------- */
