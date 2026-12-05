@@ -535,6 +535,7 @@
         '<nav class="toc" aria-label="Settings sections">' + nav + '<a class="toc__btn" href="#/">← Library</a></nav>' +
         (list.length > 1 ? '<label class="toc-sel"><span class="sr-only">Settings section</span><select data-change="stab">' + list.map(function (x) { return '<option value="' + x[0] + '"' + (x[0] === ui.stab ? ' selected' : '') + '>' + x[1] + '</option>'; }).join('') + '</select></label>' : '') +
         '<section class="box" aria-labelledby="s-h"><h2 class="serif" id="s-h">' + title + '</h2>' + html + '</section>' +
+        '<p class="credit-m">PHSS Library · Reading Room<br>Developed by <strong>ACS DEVELOPMENT</strong></p>' +
       '</div></main>' + footer() + '</div>';
   }
 

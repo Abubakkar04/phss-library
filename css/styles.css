@@ -40,7 +40,7 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 .ta { font-family: 'Noto Serif Tamil', serif; font-weight: 600; }
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 .muted { color: var(--muted); }
-.wrap { max-width: 1360px; margin: 0 auto; padding-left: 32px; padding-right: 32px; }
+.wrap { width: 100%; padding-left: clamp(16px, 2.2vw, 44px); padding-right: clamp(16px, 2.2vw, 44px); }
 
 /* ---------- Buttons & fields ---------- */
 .btn {
@@ -108,7 +108,7 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 .app { height: 100vh; height: 100dvh; display: flex; flex-direction: column; overflow: hidden; }
 
 /* ---------- Header ---------- */
-.hdr { background: var(--header); color: var(--header-ink); flex: none; }
+.hdr { background: var(--header); color: var(--header-ink); flex: none; border-bottom: 2px solid var(--brass); }
 .hdr__in { display: flex; align-items: center; gap: 16px; padding-top: 14px; padding-bottom: 40px; }
 .hdr--flat .hdr__in { padding-bottom: 14px; }
 .hdr__id { display: flex; align-items: center; gap: 14px; min-width: 0; flex: 1 1 auto; }
@@ -311,7 +311,10 @@ td .row-actions .btn { height: 36px; font-size: 13px; padding: 0 12px; }
 .callout--info { background: var(--soft-bg); color: var(--soft-ink); }
 
 /* ---------- Footer ---------- */
-.ftr { flex: none; background: var(--header); color: var(--header-muted); }
+.ftr { flex: none; background: color-mix(in srgb, var(--header) 72%, #000000); color: var(--header-muted); border-top: 1px solid rgba(255,255,255,0.08); }
+[data-theme="night"] .ftr { background: #07080B; }
+.credit-m { display: none; margin: 4px 0 8px; text-align: center; font-size: 13px; color: var(--muted); line-height: 1.7; }
+.credit-m strong { color: var(--ink); letter-spacing: .08em; }
 .ftr .wrap { padding-top: 8px; padding-bottom: 8px; display: flex; justify-content: space-between; align-items: center; gap: 8px; font-size: 13px; }
 .credit strong { color: var(--header-ink); letter-spacing: .08em; }
 
@@ -404,7 +407,10 @@ dialog.modal::backdrop { background: rgba(10, 14, 24, 0.55); }
   .ev__body { flex-direction: column; align-items: flex-start; padding: 7px 0; gap: 0; }
   .ev__when { font-size: 12px; }
   .ev__who { font-size: 12px; }
-  .mbar { flex: none; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; padding: 0 14px 8px; }
+  .mbar { flex: none; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; padding: 0 14px calc(8px + env(safe-area-inset-bottom)); }
+  /* Phones: no footer; the credit shows at the bottom of Settings instead. */
+  .ftr { display: none; }
+  .credit-m { display: block; }
   .mbar .btn { height: 46px; font-size: 15px; }
   .mbar .btn--outline { background: var(--surface); }
   .ftr .wrap { padding-top: 6px; padding-bottom: calc(6px + env(safe-area-inset-bottom)); font-size: 12px; justify-content: center; }
